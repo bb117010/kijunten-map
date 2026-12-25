@@ -1,0 +1,65 @@
+# 筆マップの作り（直す人・AIへの引き継ぎ）
+
+組み立て（ビルド）なしの、ふつうのHTML・CSS・JavaScript。GitHub Pagesにそのまま置いて動く。
+フレームワークもサーバーもない。`index.html` が `js/` のファイルを上から順に読むだけで、`import` は使わない。
+どのファイルの `const` も、ほかのファイルからそのまま見える。
+
+## AIに頼むときのコツ
+
+1. このMEMO.mdと、直したいファイル1つ（多くても2つ）だけを貼る。全部は長すぎて入らない
+2. 「○○のファイルの、どこを、どう変えるか、置きかえる前と後で教えて」と頼む
+3. 現場の地番・所有者・登記情報は貼らない。例は「中央1丁目2-3」のような架空のものにする
+4. GitHubで直して1〜2分後に開き直す。おかしくなったら、Historyから前の版にもどす
+
+## ファイルの役目
+
+| ファイル | 役目 |
+|---|---|
+| `js/config.js` | 公開版の印 |
+| `js/geo.js` | `G`：座標の計算（面積・距離・平面直角座標と緯度経度・相似変換・数字の書き方） |
+| `js/readers.js` | `R`：地図XML・SFC・DXF・SIMA・CSV・GeoJSONを読む |
+| `js/writers.js` | `W`：Excel（.xlsx）・SIMA・DXF・KML・zipを書く |
+| `js/site.js` | `Site`：現場1つのデータ。隣接・番号・接する長さと、書き出しの中身 |
+| `js/map.js` | `MapView`：地図のcanvas（動かす・拡大・筆・地番・辺長・測る・位置合わせ） |
+| `js/pdf.js` | `Pdf`：A3のPDFと見本。`Painter`が同じ紙面をPDFと画面の両方に描く |
+| `js/store.js` | `Store`：保存（この端末のIndexedDB `fude`） |
+| `js/app.js` | 画面の土台。`A`=いまの状態、`h()`=要素を作る、`PANEL.lot/list/meet`=筆・一覧・立会のタブ |
+| `js/tools.js` | 測る・位置合わせ・重ねるタブ・出力タブ・現場ファイル・現場を足す |
+| `js/list.js` | 現場の一覧（年ごと） |
+| `js/fill.js` | 登記情報のPDF・Excel・表から、地目・地積・所有者・住所を読む |
+| `js/fit.js` | 任意座標の図面を、道路の線に自動で合わせる |
+| `js/live.js` | 国土地理院の地図・写真・線の地図、街区基準点、現在地、オフライン、はじめの画面 |
+| `js/worker.js` | 裏で動く係（大きいXMLを読んでも画面が固まらない） |
+| `js/boot.js` | 起動 |
+| `sw.js` | 電波がなくても開けるようにする係。ファイルを直しても、ここは変えなくていい |
+| `lib/` `fonts/` | よその部品と字体。さわらない |
+
+## データの形
+
+保存は鍵と値。鍵は次のとおり。
+
+- `sites/（現場ID）` … `title`, `geom`（筆の図形。gzip+base64。`Store.unzip`で開く）, `made`, `name`, `year`, `target`, `adj`, `near`, `T`, `geo`, `zone`, `c`, `rough`
+- `sites/（現場ID）/lots/（筆ID）` … `chimoku`, `toki`（登記地積）, `owner`, `addr`（住所）, `memo`, `tachi`（''まだ / req依頼中 / set日程決定 / done済 / na不要）, `date`, `time`
+- `sites/（現場ID）/over/（重ねるデータID）` … 重ねた図
+- `app/settings` … `office`, `author` など
+
+筆を書きかえるときは `edit(筆ID, { 項目: 値 }, true)`。画面を描き直すのは `render()`、地図だけなら `map.redraw()`。
+
+現場ファイル（控え）は `{ app: 'fudemap', v: 1, sites: [{ id, title, made, set, geom, lots, over }] }` のJSON。
+
+## 座標のきまり
+
+- 測量の座標は X=北、Y=東（m）。画面や計算の中では `[東, 北]` の順の配列
+- `l.raw` … 元の図面の座標 `[X, Y]`。面積・辺長・SIMAはこれを使う（元の値のまま、変換しない）
+- `l.ring` … 地図に重ねる座標 `[東, 北]`（`s.c` を引いた値）
+- `s.T` … `[a, b, c, d]` の相似変換。任意座標を公共座標に合わせる
+- `s.fit` … `exact`（はじめから公共座標）/ `estimated`（合わせた推定）/ `none`（まだ場所がない）
+- `s.zone` … 平面直角座標の系（福岡は2系）
+
+## 気をつけること
+
+- 文字は必ず `h('b', {}, 文字)` のように入れる（`innerHTML` は使わない）
+- 項目を1つ足すときは、`app.js` の `PANEL.lot`（入力欄）と `site.js` の `Site.xlsx`（Excel）をそろえる
+- PDFの字体（BIZ UDPゴシック）にない字は〓になる
+- 地理院タイルの出典表示（`credit()`）は消さない
+- 新しいjsファイルを足したら、`index.html` の `<script>` に1行足す（`boot.js` はいつも最後）
