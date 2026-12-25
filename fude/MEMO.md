@@ -51,7 +51,7 @@ const yearOf = id => {
 | `js/fill.js` | 登記情報のPDF・Excel・表から、地目・地積・所有者・住所を読む |
 | `js/bulk.js` | 「まとめて入れる」の画面（読んだ内容を確かめて、筆に書き込む） |
 | `js/letters.js` | 立会のお願い文（A4）・日程表・カレンダー。文の初めの形は、いちばん上の `LET` と `LDEF` |
-| `js/sample.js` | 見本の現場（公園の上にならべた架空の筆） |
+| `js/sample.js` | 見本の現場（陸上競技場の上にならべた架空の筆） |
 | `js/help.js` | 使い方の窓。文は、いちばん上の `HELP` |
 | `js/fit.js` | 任意座標の図面を、道路の線に自動で合わせる |
 | `js/live.js` | 国土地理院の地図・写真・線の地図、街区基準点、現在地、オフライン、はじめの画面 |
@@ -89,4 +89,6 @@ const yearOf = id => {
 - 項目を1つ足すときは、`app.js` の `PANEL.lot`（入力欄）と `site.js` の `Site.xlsx`（Excel）をそろえる
 - PDFの字体（BIZ UDPゴシック）にない字は〓になる
 - 地理院タイルの出典表示（`credit()`）は消さない
+- `index.html` の `Content-Security-Policy` で、つないでいい相手を国土地理院とGoogle Fontsだけに絞っている。ほかのサイトから何か読み込むときは、ここに足さないと動かない
+- `index.html` に直接 `<script>…</script>` を書いても動かない（上の決まりのため）。必ず `js/` のファイルにする
 - 新しいjsファイルを足したら、`index.html` の `<script>` に1行足す（`boot.js` はいつも最後）
