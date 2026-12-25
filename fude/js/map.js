@@ -24,6 +24,7 @@ const PAL = {
     kp: '#0a3d91',
     soft: '#5c6875',
     raster: 0.9,
+    grid: '#c2255c',
     rdN: '#b3261e',
     rdP: '#8a5a00',
     rdC: '#3f4a56'
@@ -51,6 +52,7 @@ const PAL = {
     kp: '#9ec5ff',
     soft: '#93a1ae',
     raster: 0.28,
+    grid: '#ff8fb8',
     rdN: '#ff9a8f',
     rdP: '#f0c65a',
     rdC: '#c5d0da'
@@ -103,7 +105,7 @@ class MapView {
       inset: { t: 0, r: 0, b: 0, l: 0 },
       base: 'map',
       cmp: null,
-      show: { num: true, names: false, kp: true, line: true, around: true, road: true },
+      show: { num: true, names: false, kp: true, line: true, around: true, road: true, grid: false, north: false },
       sel: null,
       mode: 'kind',
       data: null,
@@ -121,7 +123,13 @@ class MapView {
     new ResizeObserver(() => this.resize()).observe(cv);
     this.resize();
   }
+  /** 地図として描くもの（写真ではない）。線や文字の色を、地図用にする */
+  static flat(id) {
+    return id === 'map' || id === 'none' || id === 'osm';
+  }
+  /** OpenStreetMapは明るい絵なので、暗い画面でも、線と文字は明るい地図用の色にする */
   get P() {
+    if (this.base === 'osm' || this.cmp?.layer === 'osm') return PAL.light;
     const t = document.documentElement.dataset.theme;
     return PAL[t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme:dark)').matches) ? 'dark' : 'light'];
   }
@@ -485,6 +493,10 @@ class MapView {
       c.globalAlpha = 1;
       return;
     }
+    if (id === 'osm') {
+      for (const L of [s.img?.osm17, s.img?.osm]) if (L) this.raster(c, L);
+      return;
+    }
     if (id !== 'map') {
       if (s.img?.[id]) {
         if (s.img.z17) this.raster(c, s.img.z17, P.raster * 0.35);
@@ -618,8 +630,8 @@ class MapView {
     if (!s) return;
     const k = 1 / this.v.s,
       S = this.v.s,
-      ph = this.base !== 'map' && this.base !== 'none',
-      ph2 = this.cmp && this.cmp.layer !== 'map',
+      ph = !MapView.flat(this.base),
+      ph2 = this.cmp && !MapView.flat(this.cmp.layer),
       cut = this.cmp ? this.cmp.x * w : 0;
     const inBase = (id, clip) => {
       c.save();
@@ -633,8 +645,8 @@ class MapView {
       }
       this.vec = false;
       this.drawBase(c, id);
-      if (id === 'map' || id === 'none') {
-        this.fills(c, false);
+      if (MapView.flat(id)) {
+        if (id !== 'osm') this.fills(c, false);
         if (this.vec) this.drawVec(c);
         this.fills(c, true);
       } else this.fills(c, true, true);
@@ -647,8 +659,12 @@ class MapView {
     } else inBase(this.base);
     for (const o of this.over) if (o.on !== false) this.drawOver(c, o);
     this.lines(c, ph, ph2, cut);
+    const isPh = x => (this.cmp && x < cut ? ph2 : ph);
+    if (this.show.grid) this.drawGrid(c, isPh);
     if (this.sim) Sim.draw(this, c);
     this.labels(c, ph, ph2, cut);
+    if (this.show.north) this.drawNorth(c);
+    if (this.show.grid) this.gridText(c, isPh);
     if (this.cmp) this.drawCmp(c, cut);
     if (this.tool === 'measure') this.drawMeasure(c);
     if (this.tool === 'align') this.drawAlign(c);
@@ -835,18 +851,45 @@ class MapView {
       }
     // 申請地の、付け直した点名（K1、K2…）。筆の外側に大きめに。地番より先に場所を取る。外に置けないときは内側
     const x0 = s.pn && S > 3.4 && s.by.get(s.target);
-    if (x0)
-      x0.ring.forEach((p, i) => {
-        const a = this.toPx(p),
-          u = this.toPx(x0.ring[(i - 1 + x0.ring.length) % x0.ring.length]),
-          v = this.toPx(x0.ring[(i + 1) % x0.ring.length]),
-          n = q => {
+    if (x0) {
+      const Q = x0.ring.map(p => this.toPx(p)),
+        n = Q.length,
+        dot = Q.map(a => [a[0] - 4.5, a[1] - 4.5, a[0] + 4.5, a[1] + 4.5]),
+        lead = [],
+        cross = (a, b, u, v) => {
+          const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+          return o(a, b, u) * o(a, b, v) < 0 && o(u, v, a) * o(u, v, b) < 0;
+        },
+        cut2 = (a, b, r) =>
+          (a[0] > r[0] && a[0] < r[2] && a[1] > r[1] && a[1] < r[3]) ||
+          (b[0] > r[0] && b[0] < r[2] && b[1] > r[1] && b[1] < r[3]) ||
+          [
+            [
+              [r[0], r[1]],
+              [r[2], r[1]]
+            ],
+            [
+              [r[2], r[1]],
+              [r[2], r[3]]
+            ],
+            [
+              [r[2], r[3]],
+              [r[0], r[3]]
+            ],
+            [
+              [r[0], r[3]],
+              [r[0], r[1]]
+            ]
+          ].some(e => cross(a, b, e[0], e[1])),
+        mine = [];
+      Q.forEach((a, i) => {
+        const to = q => {
             const d = [q[0] - a[0], q[1] - a[1]],
               L = Math.hypot(...d) || 1;
             return [d[0] / L, d[1] / L];
           },
-          e = n(u),
-          g = n(v),
+          e = to(Q[(i - 1 + n) % n]),
+          g = to(Q[(i + 1) % n]),
           F = Math.min(14.5, 10 + S * 0.5),
           t = x0.p[i] || '',
           ww = this.tw10(t, true) * F;
@@ -855,29 +898,51 @@ class MapView {
         const L = Math.hypot(...d);
         d = [d[0] / L, d[1] / L];
         if (G.inside(this.toM([a[0] + d[0] * 5, a[1] + d[1] * 5]), x0.ring)) d = [-d[0], -d[1]];
-        for (const k of [0, 1, 2, 3])
-          for (const dg of k === 3 ? [Math.PI, 2.6, -2.6] : [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]) {
+        for (const [r, turn] of [
+          [5, [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]],
+          [14, [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]],
+          [23, [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6]],
+          [34, [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.6, -1.6]],
+          [46, [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.6, -1.6]],
+          [5, [Math.PI, 2.6, -2.6]]
+        ])
+          for (const dg of turn) {
             const c0 = Math.cos(dg),
               s0 = Math.sin(dg),
               w = [d[0] * c0 - d[1] * s0, d[0] * s0 + d[1] * c0],
-              r = 5 + (k % 3) * 9,
               X = a[0] + w[0] * (r + ww / 2 + 1),
               Y = a[1] + w[1] * (r + F / 2),
               R0 = rb(X, Y, ww, F, 0);
-            if (!free(R0)) continue;
-            box.push(R0);
-            if (k % 3) {
+            if (
+              !free(R0) ||
+              dot.some((q, j) => j !== i && R0[0] < q[2] && R0[2] > q[0] && R0[1] < q[3] && R0[3] > q[1]) ||
+              lead.some(l => cut2(l[0], l[1], R0))
+            )
+              continue;
+            if (r > 5) {
+              const u = [Math.max(R0[0], Math.min(R0[2], a[0])), Math.max(R0[1], Math.min(R0[3], a[1]))],
+                v = [a[0] + w[0] * 4, a[1] + w[1] * 4];
+              if (
+                mine.some(q => cut2(v, u, q)) ||
+                dot.some((q, j) => j !== i && G.dist(Q[j], a) > 11 && cut2(v, u, q)) ||
+                lead.some(l => cross(v, u, l[0], l[1]))
+              )
+                continue;
+              lead.push([v, u]);
               c.beginPath();
-              c.moveTo(a[0] + w[0] * 4, a[1] + w[1] * 4);
-              c.lineTo(X, Y);
+              c.moveTo(...v);
+              c.lineTo(...u);
               c.strokeStyle = isPh(X) ? '#fff' : P.aT;
               c.lineWidth = 1;
               c.stroke();
             }
+            box.push(R0);
+            mine.push(R0);
             this.text(c, t, X, Y, F, isPh(X) ? '#fff' : P.aT, isPh(X) ? 'rgba(8,16,24,.88)' : P.halo, true, 0, 3.4);
             return;
           }
       });
+    }
     // 地番
     const L = s.list.filter(
         l => l.bb[2] > tr[0][0] && l.bb[0] < tr[1][0] && l.bb[3] > tr[0][1] && l.bb[1] < tr[1][1] && (this.show.around || this.near.has(l.i))
@@ -1123,6 +1188,87 @@ class MapView {
           }
         }
       }
+  }
+  /** トンボ（座標の十字）。画面で90px以上あくように、間隔を切りのいい数にする。値は、公共座標の図面なら公共座標、場所を決めていない図面なら元の座標 */
+  grid() {
+    const s = this.site,
+      S = this.v.s,
+      st = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find(q => q * S >= 90) || 5000,
+      a = this.toM([0, this.h]),
+      b = this.toM([this.w, 0]),
+      r = i => {
+        const o = s.c[i],
+          L = [];
+        for (let v = Math.ceil((a[i] + o) / st) * st; v <= b[i] + o; v += st) L.push(v);
+        return L;
+      };
+    return [r(0), r(1)];
+  }
+  drawGrid(c, isPh) {
+    const [E, N] = this.grid(),
+      s = this.site;
+    this.px(c);
+    c.lineCap = 'butt';
+    for (const e of E)
+      for (const n of N) {
+        const [x, y] = this.toPx([e - s.c[0], n - s.c[1]]),
+          f = isPh(x);
+        c.beginPath();
+        c.moveTo(x - 8, y);
+        c.lineTo(x + 8, y);
+        c.moveTo(x, y - 8);
+        c.lineTo(x, y + 8);
+        c.lineWidth = 3.6;
+        c.strokeStyle = f ? 'rgba(8,16,24,.55)' : this.P.halo;
+        c.stroke();
+        c.lineWidth = 1.5;
+        c.strokeStyle = f ? '#ffa8cb' : this.P.grid;
+        c.stroke();
+      }
+  }
+  gridText(c, isPh) {
+    const [E, N] = this.grid(),
+      s = this.site,
+      i = this.inset,
+      y1 = this.h - i.b - 48,
+      y0 = (i.t ? i.t + 8 : 66) + (this.cmp ? 52 : 0),
+      put = (t, x, y, an) => {
+        const w = (this.tw10(t) * 11.5) / 2 + 3,
+          r = an ? [x - 7, y - w, x + 7, y + w] : [x - w, y - 7, x + w, y + 7];
+        if (r[0] < 0 || r[2] > this.w || this.box.some(b => r[0] < b[2] && r[2] > b[0] && r[1] < b[3] && r[3] > b[1])) return;
+        this.box.push(r);
+        const f = isPh(x);
+        this.text(c, t, x, y, 11.5, f ? '#ffc4dc' : this.P.grid, f ? 'rgba(8,16,24,.85)' : this.P.halo, false, an, 3.4);
+      };
+    this.px(c);
+    for (const n of N) {
+      const y = this.toPx([0, n - s.c[1]])[1];
+      if (y > y0 + 30 && y < y1 - 26) put(`X=${n}`, i.l + 11, y, -Math.PI / 2);
+    }
+    for (const e of E) {
+      const x = this.toPx([e - s.c[0], 0])[0];
+      if (x > i.l + 30) put(`Y=${e}`, x, y1, 0);
+    }
+  }
+  /** 方位。形は「出力」で選んだもの（なしにしていても、ここでは出す） */
+  drawNorth(c) {
+    const id = Pdf.NORTH[Pdf.fig.north] ? Pdf.fig.north : 'duo',
+      d = this.dpr,
+      k = 2,
+      x = this.inset.l + 27,
+      y = this.h - this.inset.b - (this.show.grid ? 72 : 54);
+    this.px(c);
+    c.fillStyle = 'rgba(255,255,255,.86)';
+    c.beginPath();
+    c.roundRect(x - 19, y - 33 * k, 38, 35.5 * k, 7);
+    c.fill();
+    this.box.push([x - 21, y - 34 * k, x + 21, y + 3.5 * k]);
+    const pp = (this.np ||= new Pdf.CanvasPainter());
+    pp.c = c;
+    c.save();
+    c.setTransform(d * k, 0, 0, d * k, d * x, d * y);
+    Pdf.north(pp, 0, 0, 1, id);
+    c.restore();
   }
   drawCmp(c, x) {
     this.px(c);

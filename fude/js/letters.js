@@ -268,7 +268,7 @@ const letPage = async (pp, s, L, orthoOf) => {
   for (const l of L.lots) pp.path(full(l), { f: K.BLF, a: 0.75 });
   K.lots(pp, s, V);
   for (const l of L.lots) for (const g of Site.seam(s, l)) pp.path([g.map(V.X)], { s: '#d6001c', w: 3.4 }, false);
-  K.labels(pp, s, V, false, [K.rr(x1 - 8, y + 15, 15, 32), K.rr(x1 - 24, y + h - 5.5, 48, 11)], []);
+  K.labels(pp, s, V, false, [...K.nBox(x1 - 8, y + 15, 15, 32), K.rr(x1 - 24, y + h - 5.5, 48, 11)], []);
   pp.unclip();
   K.frame(pp, x0, y, W0, h, K.INK, 0.7);
   K.north(pp, x1 - 8, y + 28, 0.85);

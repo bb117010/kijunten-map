@@ -165,17 +165,13 @@ const pick = (id, move) => {
 };
 
 /* ---------- 背景・くらべる ---------- */
-const BASES = LIVE
-  ? [
-      ['map', '地図'],
-      ['photo', '写真']
-    ]
-  : [
-      ['map', '地図'],
-      ['photo', '写真'],
-      ['y70', '70年代'],
-      ['y60', '60年代']
-    ];
+const BASES = [
+  ['map', '地図'],
+  ['osm', 'OSM', 'OpenStreetMap'],
+  ['photo', '写真'],
+  ['y70', '70年代', '1974〜78年の写真'],
+  ['y60', '60年代', '1961〜69年の写真']
+];
 const OLD = LIVE
   ? [
       ['y87', '1987〜90年'],
@@ -186,26 +182,38 @@ const OLD = LIVE
       ['y45', '1945〜50年']
     ]
   : [];
-const oldSel = (cur, set) => {
-  if (!OLD.length) return null;
-  const on = OLD.some(o => o[0] === cur);
-  return h(
-    'select',
-    {
-      class: on ? 'on' : '',
-      'aria-label': '昔の写真',
-      onchange: e => {
-        if (!e.target.value) return;
-        set(e.target.value);
-        if (LIVE && !A.oldNote) {
-          A.oldNote = true;
-          toast('昔の写真は、場所によって10mくらいずれている', 4000);
-        }
+/** いまの現場で出せる背景。OSMは、公開版ならどこでも、Claudeの中の版では画像を入れてある現場だけ */
+const baseList = () => BASES.filter(([k]) => k !== 'osm' || (LIVE ? A.site?.geo : A.site?.img?.osm));
+/** 背景を選ぶボタン。70年代・60年代のほかの年代は、右はしの▾から */
+const baseBtns = (cur, set, skip) => {
+  const more = OLD.some(o => o[0] === cur) && !BASES.some(b => b[0] === cur),
+    pick = k => {
+      set(k);
+      if (LIVE && OLD.some(o => o[0] === k) && !A.oldNote && !A.site.sh?.[k]) {
+        A.oldNote = true;
+        toast('昔の写真は、場所によって10mくらいずれている。「重ねる」から直せる', 4500);
       }
-    },
-    h('option', { value: '', selected: !on }, '昔の写真'),
-    ...OLD.map(([k, n]) => h('option', { value: k, selected: k === cur }, n))
-  );
+    };
+  return [
+    ...baseList()
+      .filter(([k]) => k !== skip && !(more && /^y/.test(k)))
+      .map(([k, n, t]) => h('button', { 'aria-pressed': String(cur === k), title: t, onclick: () => pick(k) }, n)),
+    OLD.length
+      ? h(
+          'select',
+          {
+            class: more ? 'on' : 'more',
+            'aria-label': 'ほかの年代の写真',
+            title: 'ほかの年代の写真',
+            onchange: e => {
+              if (e.target.value) pick(e.target.value);
+            }
+          },
+          h('option', { value: '', selected: !more, disabled: more }, 'ほか'),
+          OLD.filter(([k]) => k !== skip).map(([k, n]) => h('option', { value: k, selected: more && k === cur }, n))
+        )
+      : null
+  ].filter(Boolean);
 };
 const bases = () => {
   const s = A.site,
@@ -213,16 +221,16 @@ const bases = () => {
     B = $('#bases');
   if (!has) map.base = 'none';
   else if (map.base === 'none' && !A.none) map.base = Store.pref('base') || 'photo';
+  if (map.base === 'osm' && !baseList().some(b => b[0] === 'osm')) map.base = 'map';
+  if (map.cmp?.layer === 'osm' && !baseList().some(b => b[0] === 'osm')) map.cmp.layer = 'map';
   const setB = k => {
     map.base = k;
     A.none = false;
     Store.pref('base', k);
     bases();
+    if (LIVE && A.tab === 'over' && A.ready) render();
   };
-  B.replaceChildren(
-    ...BASES.map(([k, n]) => h('button', { 'aria-pressed': String(map.base === k), onclick: () => setB(k) }, n)),
-    ...[oldSel(map.base, setB)].filter(Boolean)
-  );
+  B.replaceChildren(...baseBtns(map.base, setB));
   B.hidden = !has;
   $('#bCmp').hidden = !has;
   $('#bCmp').setAttribute('aria-pressed', String(!!map.cmp));
@@ -231,25 +239,14 @@ const bases = () => {
   if (map.cmp)
     c.replaceChildren(
       h('span', {}, '左'),
-      ...BASES.filter(([k]) => k !== map.base).map(([k, n]) =>
-        h(
-          'button',
-          {
-            'aria-pressed': String(map.cmp.layer === k),
-            onclick: () => {
-              map.cmp.layer = k;
-              bases();
-            }
-          },
-          n
-        )
-      ),
-      ...[
-        oldSel(map.cmp.layer, k => {
+      ...baseBtns(
+        map.cmp.layer,
+        k => {
           map.cmp.layer = k;
           bases();
-        })
-      ].filter(Boolean)
+        },
+        map.base
+      )
     );
   if (map.cmp?.layer === map.base) {
     map.cmp.layer = map.base === 'y60' ? 'photo' : 'y60';
@@ -274,24 +271,24 @@ const bases0 = () => {
   $('#credit').replaceChildren();
 };
 const credit = () => {
-  const s = A.site;
-  $('#credit').replaceChildren(
-    ...(map.base !== 'none' || map.cmp
-      ? [
-          h(
-            'a',
-            { href: 'https://maps.gsi.go.jp/development/ichiran.html', target: '_blank', rel: 'noopener' },
-            LIVE ? (map.base === 'map' && !phone.matches ? '国土地理院最適化ベクトルタイル' : '国土地理院') : '地理院タイル'
-          ),
-          '・'
-        ]
-      : []),
-    h(
-      'a',
-      { href: LNK.xml(s.city), target: '_blank', rel: 'noopener', title: `${s.city}の地図XML（G空間情報センター）` },
-      phone.matches ? '法務省の地図を加工' : '法務省 登記所備付地図データを加工'
-    )
-  );
+  const s = A.site,
+    on = [map.base, map.cmp?.layer].filter(k => k && k !== 'none'),
+    a = (href, t, title) => h('a', { href, target: '_blank', rel: 'noopener', title }, t),
+    L = [],
+    sm = phone.matches;
+  if (on.some(k => k !== 'osm'))
+    L.push(
+      a(
+        'https://maps.gsi.go.jp/development/ichiran.html',
+        LIVE ? (map.base === 'map' && !map.cmp && !sm ? '国土地理院最適化ベクトルタイル' : '国土地理院') : '地理院タイル'
+      )
+    );
+  if (on.includes('osm'))
+    L.push(
+      a('https://www.openstreetmap.org/copyright', sm ? '© OpenStreetMap' : '© OpenStreetMap contributors', 'OpenStreetMapの著作権とライセンス')
+    );
+  L.push(a(LNK.xml(s.city), sm ? '法務省の地図を加工' : '法務省 登記所備付地図データを加工', `${s.city}の地図XML（G空間情報センター）`));
+  $('#credit').replaceChildren(...L.flatMap((e, i) => (i ? ['・', e] : [e])));
 };
 const legend = () => {
   const m = map.mode,
@@ -380,7 +377,17 @@ const rawSite = async id => {
 };
 const buildSite = (j, id) => {
   const o = A.sites.get(id) || {};
-  const k = { ...j, id, tol: o.tol, roads: o.roads || j.roads, rmap: o.rmap || j.rmap, pn: o.pn ?? j.pn, sim: o.sim || j.sim };
+  const k = {
+    ...j,
+    id,
+    tol: o.tol,
+    roads: o.roads || j.roads,
+    rmap: o.rmap || j.rmap,
+    pn: o.pn ?? j.pn,
+    sim: o.sim || j.sim,
+    sh: o.sh || j.sh,
+    sh0: j.sh
+  };
   if (o.target) Object.assign(k, { target: o.target, adj: o.adj || [], near: o.near || [] });
   else if (o.adj) k.adj = o.adj;
   if (o.T) {

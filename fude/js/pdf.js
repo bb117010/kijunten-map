@@ -1,6 +1,6 @@
 /* PDFの紙面（ふつうはA3横・mm単位、左上が原点。お願い文などはA4縦）。
    同じ紙面を PDF と 画面（プレビュー）の両方に描けるように、描く道具（Painter）を差しかえる。 */
-const Pdf = {};
+const Pdf = { fig: { north: 'duo', grid: null, bg: 'gsi' } }; // fig＝図面の見た目（方位・トンボ・地図の下地）。画面の「出力」で選ぶ
 (() => {
   const INK = '#1d2733',
     NAVY = '#1f3a5f',
@@ -175,9 +175,9 @@ const Pdf = {};
     unclip() {
       this.o.push(this.L.popGraphicsState());
     }
-    async image(cv, x, y, w, h, al = 1) {
+    async image(cv, x, y, w, h, al = 1, q = 0.86) {
       const L = this.L;
-      const bytes = await new Promise(r => cv.toBlob(async b => r(new Uint8Array(await b.arrayBuffer())), 'image/jpeg', 0.86)),
+      const bytes = await new Promise(r => cv.toBlob(async b => r(new Uint8Array(await b.arrayBuffer())), 'image/jpeg', q)),
         im = await this.doc.embedJpg(bytes),
         k = this.pg.node.newXObject('Im', im.ref),
         [a, b] = this.P(x, y + h);
@@ -584,30 +584,226 @@ const Pdf = {};
     box(x, y0, Wd, ye - y0, { s: NAVY, w: 0.9, j: 0 });
     return ye;
   };
-  const north = (pp, x, y, k = 1) => {
-    const p = L => L.map(([a, b]) => [x + a * k, y - b * k]);
-    pp.path(
-      [
-        p([
+  /* 方位の形。 [名前, 描き方]。 p([[右, 上], …]) で、足もとを原点にした寸法（mm）を紙の場所に直す。高さは30mm、幅は左右8mmまで。返すのは [文字の高さ, 文字, 色] */
+  const RED = '#d92b2b',
+    mir = L => L.map(([a, b]) => [-a, b]),
+    two = (pp, p, L, w = 0.6) => {
+      pp.path([p(L)], { f: INK, s: INK, w, j: 0 });
+      pp.path([p(mir(L))], { f: '#ffffff', s: INK, w, j: 0 });
+    };
+  const NORTH = {
+    duo: [
+      '二色の矢',
+      (pp, p) => {
+        two(pp, p, [
           [0, 24],
           [-3.3, 0],
           [0, 4.6]
-        ])
-      ],
-      { f: INK, s: INK, w: 0.6, j: 0 }
-    );
-    pp.path(
-      [
-        p([
-          [0, 24],
-          [3.3, 0],
-          [0, 4.6]
-        ])
-      ],
-      { f: '#ffffff', s: INK, w: 0.6, j: 0 }
-    );
-    pp.text('N', x, y - 27.6 * k, 12 * k, { b: 1, al: 'c' });
+        ]);
+        return [27.6];
+      }
+    ],
+    slim: [
+      '細い矢',
+      (pp, p) => {
+        pp.path(
+          [
+            p([
+              [0, 0],
+              [0, 23]
+            ])
+          ],
+          { s: INK, w: 1.1 },
+          false
+        );
+        pp.path(
+          [
+            p([
+              [-3.4, 6.4],
+              [3.4, 6.4]
+            ])
+          ],
+          { s: INK, w: 0.9 },
+          false
+        );
+        pp.path(
+          [
+            p([
+              [0, 24.6],
+              [-2.8, 15.8],
+              [0, 17.6]
+            ])
+          ],
+          { f: INK, s: INK, w: 0.6, j: 0 }
+        );
+        return [28];
+      }
+    ],
+    cross: [
+      '十字',
+      (pp, p) => {
+        const L = [
+            p([
+              [0, 2.4],
+              [0, 17.6]
+            ]),
+            p([
+              [-7, 10],
+              [7, 10]
+            ])
+          ],
+          T = [
+            p([
+              [0, 20.8],
+              [-1.9, 16.2],
+              [1.9, 16.2]
+            ])
+          ];
+        pp.path(L, { s: '#ffffff', w: 3.4, a: 0.8 }, false);
+        pp.path(T, { s: '#ffffff', w: 2.2, a: 0.8 });
+        pp.path(L, { s: '#333333', w: 1.2 }, false);
+        pp.path(T, { f: RED });
+        return [24.4, 'N', RED];
+      }
+    ],
+    ring: [
+      '丸に矢',
+      (pp, p, k) => {
+        const [x, y] = p([[0, 10]])[0];
+        pp.circle(x, y, 7.4 * k, { f: '#ffffff', s: INK, w: 1.1 });
+        for (const a of [0, 90, 180]) {
+          const [c, s] = cs(a);
+          pp.path(
+            [
+              p([
+                [c * 7.4, 10 - s * 7.4],
+                [c * 5.9, 10 - s * 5.9]
+              ])
+            ],
+            { s: INK, w: 0.8 },
+            false
+          );
+        }
+        two(
+          pp,
+          p,
+          [
+            [0, 16.4],
+            [-3.1, 5],
+            [0, 7.3]
+          ],
+          0.5
+        );
+        return [21.6];
+      }
+    ],
+    star: [
+      '星',
+      (pp, p) => {
+        const at = (a, r) => {
+            const [c, s] = cs(90 - a);
+            return [c * r, 10 + s * r];
+          },
+          ray = (a, r, w, q) => {
+            for (const s of [-1, 1]) pp.path([p([[0, 10], at(a, r), at(a + s * q, w)])], { f: s < 0 ? INK : '#ffffff', s: INK, w: 0.45, j: 0 });
+          };
+        for (const a of [45, 135, 225, 315]) ray(a, 5.6, 2.3, 28);
+        for (const a of [90, 180, 270]) ray(a, 7.6, 2.3, 45);
+        ray(0, 10.6, 2.3, 45);
+        return [24.2];
+      }
+    ],
+    tri: [
+      '三角',
+      (pp, p) => {
+        pp.path(
+          [
+            p([
+              [0, 19.4],
+              [-5.2, 3],
+              [0, 6.8],
+              [5.2, 3]
+            ])
+          ],
+          { f: INK, s: INK, w: 0.6 }
+        );
+        return [23];
+      }
+    ],
+    kita: [
+      '北',
+      (pp, p) => {
+        pp.path(
+          [
+            p([
+              [0, 1],
+              [0, 20.4]
+            ])
+          ],
+          { s: INK, w: 1.5 },
+          false
+        );
+        pp.path(
+          [
+            p([
+              [-2.9, 15],
+              [0, 20.8],
+              [2.9, 15]
+            ])
+          ],
+          { s: INK, w: 1.5 },
+          false
+        );
+        const [x, y] = p([[0, 1]])[0];
+        pp.circle(x, y, 0.9, { f: INK });
+        return [25, '北'];
+      }
+    ],
+    thru: [
+      'N字',
+      (pp, p, k) => {
+        const [x, y] = p([[0, 9.4]])[0];
+        pp.path(
+          [
+            p([
+              [0, 0],
+              [0, 24]
+            ])
+          ],
+          { s: INK, w: 1 },
+          false
+        );
+        pp.path(
+          [
+            p([
+              [0, 29],
+              [-2.3, 21.6],
+              [0, 23.4],
+              [2.3, 21.6]
+            ])
+          ],
+          { f: INK, s: INK, w: 0.5, j: 0 }
+        );
+        pp.text('N', x, y, 25 * k, { b: 1, al: 'c', halo: '#ffffff', hw: 3 });
+        return null;
+      }
+    ]
   };
+  /** 方位をかく。 (x, y) は足もとの真ん中 */
+  const north = (pp, x, y, k = 1, id = Pdf.fig.north) => {
+    const d = NORTH[id];
+    if (!d) return;
+    const r = d[1](pp, L => L.map(([a, b]) => [x + a * k, y - b * k]), k);
+    if (r) pp.text(r[1] || 'N', x, y - r[0] * k, 12 * k, { b: 1, al: 'c', c: r[2] || INK });
+  };
+  /** 方位の場所を、地番などの文字があけておく四角（方位を出さないときは無し） */
+  const nBox = (...r) => (NORTH[Pdf.fig.north] ? [rr(...r)] : []);
+  /** 写真などの上に出すとき、方位の下にしく白い板 */
+  const plate = (pp, x, y, w = 15.4, h = 34.2) => {
+    if (NORTH[Pdf.fig.north]) pp.path([rr(x, y, w, h)], { f: '#ffffff', a: 0.86 });
+  };
+  Pdf.NORTH = NORTH;
+  Pdf.north = north;
   const scalebar = (pp, x1, y, mm, m) => {
     const x0 = x1 - mm;
     pp.path(
@@ -665,6 +861,66 @@ const Pdf = {};
     };
   };
   const vis = (V, b) => b[2] > V.box[0] && b[0] < V.box[2] && b[3] > V.box[1] && b[1] < V.box[3];
+  /* ----- トンボ（座標の十字） ----- */
+  const PINK = '#d6336c',
+    PINKT = '#a61e4d',
+    gStep = sc =>
+      [
+        [600, 20],
+        [1200, 50],
+        [2500, 100],
+        [5000, 200]
+      ].find(q => sc <= q[0])?.[1] || 500;
+  /** 0=なし 1=十字だけ 2=座標も書く。決めていなければ、公共座標の図面の隣接図にだけ出す */
+  const gridOf = (s, photo) => Pdf.fig.grid ?? (s.fit === 'exact' && !photo ? 2 : 0);
+  const gLines = (s, V, i) => {
+    const st = gStep(V.sc),
+      o = s.c[i],
+      L = [];
+    for (let v = Math.ceil((V.box[i] + o) / st) * st; v < V.box[i + 2] + o; v += st) L.push(v);
+    return L;
+  };
+  const tombo = (pp, s, V, photo) => {
+    if (!gridOf(s, photo)) return;
+    for (const u of gLines(s, V, 0))
+      for (const v of gLines(s, V, 1)) {
+        const q = V.X([u - s.c[0], v - s.c[1]]),
+          P = [
+            [
+              [q[0] - 2, q[1]],
+              [q[0] + 2, q[1]]
+            ],
+            [
+              [q[0], q[1] - 2],
+              [q[0], q[1] + 2]
+            ]
+          ];
+        if (photo) pp.path(P, { s: '#10202e', w: 1.6, a: 0.6 }, false);
+        pp.path(P, { s: photo ? '#ffffff' : PINK, w: photo ? 0.7 : 0.35 }, false);
+      }
+  };
+  /** 図の枠の外に、座標の値と、何の座標かを書く */
+  const tomboText = (pp, s, V, photo) => {
+    const g = gridOf(s, photo);
+    if (!g) return;
+    if (g > 1) {
+      for (const u of gLines(s, V, 0)) pp.text(`Y=${u}`, V.X([u - s.c[0], 0])[0], 284.2, 5.6, { al: 'c', c: PINKT });
+      for (const v of gLines(s, V, 1)) pp.text(`X=${v}`, 10.4, V.X([0, v - s.c[1]])[1], 5.6, { al: 'c', c: PINKT, rot: 90 });
+    }
+    pp.text(
+      `＋ トンボ：${s.geo ? `公共座標${s.zone}系` : '元の図面の任意座標'}・${gStep(V.sc)}mごと${!s.geo || s.fit === 'exact' ? '' : s.rough ? '（筆は位置合わせ前）' : '（筆の位置は推定）'}`,
+      V.x,
+      288.4,
+      6.4,
+      { c: PINKT }
+    );
+  };
+  /* ----- 地図の下地 ----- */
+  Pdf.hasOsm = s => !!s.img?.osm || (Pdf.live && !!s.geo);
+  /** 'gsi'=国土地理院 'osm'=OpenStreetMap 'none'=なし。その現場で使えないときは、国土地理院 */
+  const bgOf = s => (Pdf.fig.bg === 'none' ? 'none' : Pdf.fig.bg === 'osm' && Pdf.hasOsm(s) ? 'osm' : 'gsi');
+  const osmText = (pp, V, what) =>
+    pp.text(`${what}：© OpenStreetMap contributors　openstreetmap.org/copyright`, V.x + V.w, 288.4, 6.4, { al: 'r', c: GR });
   /** 背景の地図。 Pdf.base が用意されていれば（公開版）、地理院のベクトル地図を描く */
   Pdf.base = null;
   Pdf.live = false;
@@ -1095,10 +1351,12 @@ const Pdf = {};
   /** 基準点マップから取りこんだ点が出ているか */
   const kijun = over => (over || []).find(o => o.name === '街区基準点.csv' && o.on !== false);
   const KSRC = '　街区基準点：国土交通省「都市再生街区基本調査」';
-  const SRC = s =>
-    hasMap(s)
-      ? `出典：登記所備付地図データ（法務省）、地理院タイル${Pdf.live ? '・最適化ベクトルタイル' : ''}（国土地理院）を加工して作成`
-      : '出典：登記所備付地図データ（法務省）を加工して作成';
+  const SRC = (s, bg = 'gsi', photo) => {
+    const o = bg === 'osm' ? '。地図は © OpenStreetMap contributors' : '';
+    return photo || (bg === 'gsi' && hasMap(s))
+      ? `出典：登記所備付地図データ（法務省）、地理院タイル${Pdf.live && bg === 'gsi' ? '・最適化ベクトルタイル' : ''}（国土地理院）を加工して作成${o}`
+      : `出典：登記所備付地図データ（法務省）を加工して作成${o}`;
+  };
   const POS = s =>
     s.rough
       ? Site.pos(s)
@@ -1120,15 +1378,24 @@ const Pdf = {};
       t = Site.target(s),
       C = Site.center(t),
       rows = Site.rows(s);
-    head(pp, s, hasMap(s) || X.over?.length ? '隣接図（地図重ね）' : '隣接図', `縮尺 1/${sc}（A3・等倍で印刷）　${csT(s)}`, X.set);
+    let bg = bgOf(s),
+      om = null;
+    head(pp, s, (bg !== 'none' && hasMap(s)) || X.over?.length ? '隣接図（地図重ね）' : '隣接図', `縮尺 1/${sc}（A3・等倍で印刷）　${csT(s)}`, X.set);
     const V = view(12, 26, 256, 256, C, sc);
-    pp.clip(V.x, V.y, V.w, V.h);
-    if (Pdf.live && s.geo && !s.base && !Pdf.ready?.(s)) {
-      const im = await X.ortho('map', V, 1200).catch(() => null);
-      if (im) await pp.image(im, V.x, V.y, V.w, V.h, 0.55);
+    if (bg === 'osm') {
+      om = await X.ortho('osm', V, 1500).catch(() => null);
+      if (!om) bg = 'gsi';
     }
-    lotFills(pp, s, V);
-    basemap(pp, s, V);
+    pp.clip(V.x, V.y, V.w, V.h);
+    if (om) await pp.image(om, V.x, V.y, V.w, V.h, 0.85, 0.93);
+    else {
+      if (bg === 'gsi' && Pdf.live && s.geo && !s.base && !Pdf.ready?.(s)) {
+        const im = await X.ortho('map', V, 1200).catch(() => null);
+        if (im) await pp.image(im, V.x, V.y, V.w, V.h, 0.55);
+      }
+      lotFills(pp, s, V);
+      if (bg === 'gsi') basemap(pp, s, V);
+    }
     for (const { l, role } of rows)
       if (role !== 'o' && vis(V, l.bb))
         pp.path(
@@ -1136,44 +1403,17 @@ const Pdf = {};
           role === 't' ? { f: ORF, a: 0.55 } : { f: BLF, a: 0.42 }
         );
     overlays(pp, s, V, X.over);
-    if (s.fit === 'exact') {
-      const st = sc <= 600 ? 20 : sc <= 1200 ? 50 : 100,
-        [ox, oy] = s.c,
-        a = [Math.ceil((V.box[0] + ox) / st) * st, Math.ceil((V.box[1] + oy) / st) * st];
-      for (let u = a[0]; u < V.box[2] + ox; u += st)
-        for (let v = a[1]; v < V.box[3] + oy; v += st) {
-          const q = V.X([u - ox, v - oy]);
-          pp.path(
-            [
-              [
-                [q[0] - 2, q[1]],
-                [q[0] + 2, q[1]]
-              ],
-              [
-                [q[0], q[1] - 2],
-                [q[0], q[1] + 2]
-              ]
-            ],
-            { s: '#d6336c', w: 0.35 },
-            false
-          );
-        }
-    }
+    tombo(pp, s, V);
     lots(pp, s, V);
-    const miss = labels(pp, s, V, false, [rr(268 - 8, 26 + 18, 16, 36), rr(268 - 24, 282 - 5.5, 48, 11)], X.over);
+    const miss = labels(pp, s, V, false, [...nBox(268 - 8.9, 26 + 18, 17, 36), rr(268 - 24, 282 - 5.5, 48, 11)], X.over);
     pp.unclip();
     frame(pp, V.x, V.y, V.w, V.h);
-    north(pp, 268 - 8, 26 + 33);
+    if (om) plate(pp, 268 - 8.9, 26 + 18.5);
+    north(pp, 268 - 8.9, 26 + 33);
     const bm = sc <= 600 ? 20 : sc <= 1200 ? 50 : 100;
     scalebar(pp, 268 - 5, 282 - 3.4, bm * V.k, bm);
-    if (s.fit === 'exact') {
-      const st = sc <= 600 ? 20 : sc <= 1200 ? 50 : 100,
-        [ox, oy] = s.c;
-      for (let u = Math.ceil((V.box[0] + ox) / st) * st; u < V.box[2] + ox; u += st)
-        pp.text(`Y=${u}`, V.X([u - ox, 0])[0], 284.2, 5.6, { al: 'c', c: '#a61e4d' });
-      for (let v = Math.ceil((V.box[1] + oy) / st) * st; v < V.box[3] + oy; v += st)
-        pp.text(`X=${v}`, 10.4, V.X([0, v - oy])[1], 5.6, { al: 'c', c: '#a61e4d', rot: 90 });
-    }
+    tomboText(pp, s, V);
+    if (om) osmText(pp, V, '地図');
     const x0 = 276,
       A = rows.filter(r => r.role !== 'o'),
       A1 = A.slice(0, ADJN),
@@ -1208,9 +1448,9 @@ const Pdf = {};
       it = [
         [[ORF, OR, 1.2], '申請地'],
         [['#d2e5f8', BL, 0.9], '隣接'],
-        ...(hasK('road') ? [[['#e3e6ea', '#33414f', 0.5], /^u?M$/.test(s.id) ? '道路・水路など（900番台）' : '道路など']] : []),
-        ...(hasK('water') ? [[['#c9e4f8', '#33414f', 0.5], '水路']] : []),
-        ...(hasMap(s) ? [[['#ece5d6', '#bdae89', 0.5], '建物']] : [])
+        ...(hasK('road') && !om ? [[['#e3e6ea', '#33414f', 0.5], /^u?M$/.test(s.id) ? '道路・水路など（900番台）' : '道路など']] : []),
+        ...(hasK('water') && !om ? [[['#c9e4f8', '#33414f', 0.5], '水路']] : []),
+        ...(hasMap(s) && bg === 'gsi' ? [[['#ece5d6', '#bdae89', 0.5], '建物']] : [])
       ];
     for (const [q, n] of it) {
       pp.path(
@@ -1258,7 +1498,7 @@ const Pdf = {};
     }
     pp.text('位置：' + POS(s), x0, 271.6, 7.2);
     pp.text('面積・辺長は、図上測量の座標から計算した値（登記簿の地積や実測値ではない）。', x0, 276, 7.2);
-    pp.text(SRC(s), x0, 280.4, 7.2);
+    pp.text(SRC(s, bg), x0, 280.4, 7.2);
     const k2 = kijun(X.over);
     if (k2) pp.text(KSRC.trim(), x0, 284.4, 7.2);
     if (s.notes[0] && !/^u?M$/.test(s.id)) pp.text('※ ' + s.notes[0], x0, k2 ? 288.4 : 285.2, 7.2, { b: 1, c: '#b02a0c' });
@@ -1312,6 +1552,14 @@ const Pdf = {};
       t = Site.target(s),
       C = Site.center(t),
       ll = Site.ll(s, C);
+    let bg = bgOf(s),
+      used = false;
+    const osm = async (id, V, px) => {
+      if (bg !== 'osm') return null;
+      const im = await X.ortho(id, V, px).catch(() => null);
+      if (im) used = true;
+      return im;
+    };
     head(pp, s, '航空写真に重ねた図・案内図・昔と今', `左の図は縮尺 1/${sc}（A3・等倍で印刷）　写真は1画素が約0.5m`, X.set);
     const V = view(12, 26, 256, 256, C, sc);
     pp.clip(V.x, V.y, V.w, V.h);
@@ -1330,21 +1578,13 @@ const Pdf = {};
         { f: '#5b6670' }
       );
     lots(pp, s, V, true);
-    labels(pp, s, V, true, [rr(268 - 8, 26 + 18, 16, 36), rr(268 - 24, 282 - 5.5, 48, 11)], X.over);
-    pp.path(
-      [
-        [
-          [253, 27.6],
-          [266.4, 27.6],
-          [266.4, 61.4],
-          [253, 61.4]
-        ]
-      ],
-      { f: '#ffffff', a: 0.86 }
-    );
+    tombo(pp, s, V, true);
+    labels(pp, s, V, true, [...nBox(268 - 8.9, 26 + 18, 17, 36), rr(268 - 24, 282 - 5.5, 48, 11)], X.over);
+    plate(pp, 268 - 8.9, 26 + 18.5);
     pp.unclip();
     frame(pp, V.x, V.y, V.w, V.h);
-    north(pp, 268 - 8.2, 26 + 33.4);
+    tomboText(pp, s, V, true);
+    north(pp, 268 - 8.9, 26 + 33.4);
     const bm = sc <= 600 ? 20 : 50;
     scalebar(pp, 268 - 5, 282 - 3.4, bm * V.k, bm);
     const x0 = 276;
@@ -1352,8 +1592,9 @@ const Pdf = {};
     pp.text('縮尺 1/3000', 380, 29, 8.5, { al: 'r', c: GR });
     const A = view(x0, 33, 104, 100, C, 3000);
     pp.clip(A.x, A.y, A.w, A.h);
-    const gm = await X.ortho('z17', A, 900);
-    if (gm) await pp.image(gm, A.x, A.y, A.w, A.h);
+    const go = await osm('osm17', A, 1100),
+      gm = go || (await X.ortho('z17', A, 900));
+    if (gm) await pp.image(gm, A.x, A.y, A.w, A.h, 1, go ? 0.93 : undefined);
     pp.path([t.ring.map(A.X)], { f: OR, s: '#7a2800', w: 0.8 });
     const q = A.X(C);
     pp.circle(q[0], q[1], 9, { s: OR, w: 2.2 });
@@ -1380,8 +1621,10 @@ const Pdf = {};
       i++;
       pp.clip(B.x, B.y, B.w, B.h);
       if (id === 'map') {
-        basemap(pp, s, B);
-        pp.path([t.ring.map(B.X)], { f: ORF, a: 0.8 });
+        const im = await osm('osm', B, 760);
+        if (im) await pp.image(im, B.x, B.y, B.w, B.h, 1, 0.93);
+        else basemap(pp, s, B);
+        pp.path([t.ring.map(B.X)], { f: ORF, a: im ? 0.6 : 0.8 });
         pp.path([t.ring.map(B.X)], { s: OR, w: 1.4 });
       } else {
         const im = await X.ortho(id, B, 760);
@@ -1408,15 +1651,20 @@ const Pdf = {};
       frame(pp, B.x, B.y, B.w, B.h, INK, 0.6);
     }
     pp.text('筆の位置：' + POS(s), x0, 279.4, 7);
+    const sh = Object.entries(s.sh || {})
+      .filter(([k, T]) => T && (k === 'y70' || k === 'y60'))
+      .map(([k, T]) => [{ y70: '1974〜1978年', y60: '1961〜1969年' }[k], Math.round(Math.hypot(...G.ap(T, [0, 0])))])
+      .filter(e => e[1] > 0);
     pp.text(
-      !Pdf.live && { M: 11, K: 8 }[s.id]
-        ? `1974〜1978年の写真は、元の位置が約${{ M: 11, K: 8 }[s.id]}mずれていたので道路に合わせて直した。`
+      sh.length
+        ? sh.map(([n, m]) => `${n}の写真は、元の位置が約${m}mずれていたので道路に合わせて直した。`).join('')
         : '古い写真は、元の位置が数m〜10mほどずれていることがある。',
       x0,
       283.6,
       7
     );
-    pp.text(SRC(s), x0, 287.8, 7);
+    pp.text(SRC(s, used ? 'none' : 'gsi', true), x0, 287.8, 7);
+    if (used) osmText(pp, V, '案内図・今の地図');
   };
   /* ================= 3ページ目：求積表・点番号・立会チェック ================= */
   const pageCalc = async (pp, s, X) => {
@@ -1701,6 +1949,7 @@ const Pdf = {};
     roadNames,
     head,
     north,
+    nBox,
     scalebar,
     frame,
     table,

@@ -457,7 +457,7 @@ const Sim = {};
     if (!p) return;
     const dk = m.P === PAL.dark,
       G1 = dk ? '#6fd39b' : '#14693c',
-      ph = m.base !== 'map' && m.base !== 'none',
+      ph = !MapView.flat(m.base),
       k = 1 / m.v.s,
       poly = r => {
         c.beginPath();

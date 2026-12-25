@@ -390,6 +390,68 @@ p {
   color: #fff;
   font-weight: 700;
 }
+.seg select.more {
+  width: 66px;
+}
+.fig {
+  display: grid;
+  gap: 9px;
+  border: 1.5px solid var(--line);
+  border-radius: 11px;
+  padding: 11px 12px 14px;
+}
+.fig h4 {
+  font-size: 14px;
+  margin: 4px 0 -3px;
+}
+.fig .note {
+  margin: 0;
+}
+.segs button:disabled {
+  color: color-mix(in srgb, var(--ink) 38%, transparent);
+}
+.segs button[aria-pressed='true']:disabled {
+  color: #fff;
+}
+.norths {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.norths button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: #1d2733;
+  padding: 4px 0 5px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+.norths canvas {
+  width: 38px;
+  height: 64px;
+  display: block;
+}
+.norths button[aria-pressed='true'] {
+  border-color: var(--or);
+  box-shadow: 0 0 0 1.5px var(--or);
+  font-weight: 700;
+}
+.steps {
+  display: grid;
+  gap: 12px;
+  padding-left: 24px;
+  margin: 0;
+}
+.steps li {
+  padding-left: 4px;
+}
+.steps li > * + * {
+  margin-top: 8px;
+}
 .seg select option {
   color: #1d2733;
   background: #fff;
@@ -451,6 +513,8 @@ p {
 .wel h2 {
   font-size: clamp(23px, 5vw, 32px);
   line-height: 1.25;
+  text-wrap: balance;
+  word-break: auto-phrase;
 }
 #btns {
   position: absolute;
@@ -1512,6 +1576,7 @@ dialog.wide {
   pointer-events: none;
   transition: 0.2s;
   z-index: 30;
+  width: max-content;
   max-width: min(520px, calc(100vw - 32px));
 }
 #toast.on {
@@ -1636,10 +1701,16 @@ dialog.wide {
     order: 5;
   }
   .yr h3 {
-    font-size: 20px;
+    font-size: 19px;
+    white-space: nowrap;
   }
   .yr > header {
     margin-bottom: 10px;
+    gap: 6px;
+  }
+  .yr > header .btn {
+    padding: 0 9px;
+    font-size: 13.5px;
   }
   .sites {
     grid-template-columns: 1fr;
@@ -1691,8 +1762,18 @@ dialog.wide {
     top: 110px;
   }
   .seg select {
-    font-size: 14px;
+    font-size: 16px;
     padding: 0 23px 0 7px;
+  }
+  .seg select.more {
+    width: 32px;
+    padding: 0;
+    color: transparent;
+    background-position: center;
+  }
+  .seg select option {
+    color: var(--ink);
+    background: var(--card);
   }
   #load {
     align-items: start;
@@ -1749,6 +1830,17 @@ dialog.wide {
   }
   .segs button {
     font-size: 13.5px;
+  }
+}
+@media (max-width: 389px) {
+  .seg button {
+    padding: 0 6px;
+  }
+}
+@media (max-width: 349px) {
+  .seg {
+    max-width: calc(100vw - 66px);
+    overflow-x: auto;
   }
 }
 .card.rd .ft {

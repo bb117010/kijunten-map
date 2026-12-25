@@ -1,5 +1,5 @@
 /* 公開版（GitHub Pagesなど、自分のサーバーに置いた版）だけの機能
-   1. 地理院タイル（写真・昔の写真・淡色地図）をどこでも表示
+   1. 地理院タイル（写真・昔の写真・淡色地図）と、OpenStreetMapをどこでも表示
    2. 国土地理院の最適化ベクトルタイルから、建物・道路の線をくっきり表示（PDFにも）
    3. 住所検索と、道路の形からの自動位置合わせ
    4. 今いる場所  5. オフライン  6. はじめの画面 */
@@ -16,9 +16,35 @@ const TILE = {
   y79: ['gazo2', 'jpg', 17],
   y70: ['gazo1', 'jpg', 17],
   y60: ['ort_old10', 'png', 17],
-  y45: ['ort_USA10', 'png', 17]
+  y45: ['ort_USA10', 'png', 17],
+  osm: ['', 'png', 19],
+  osm17: ['', 'png', 18]
 };
-const turl = (t, z, x, y) => `${GSI}${t[0]}/${z}/${x}/${y}.${t[1]}`;
+/** OpenStreetMapのタイル。きまり（https://operations.osmfoundation.org/policies/tiles/）： 出典を地図の上に出す・見ている所だけ読み込む・まとめて取っておかない。住所が変わったら、ここを直す */
+const OSM = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+const turl = (t, z, x, y) => (t[0] ? `${GSI}${t[0]}/${z}/${x}/${y}.${t[1]}` : OSM(z, x, y));
+/** タイル(0〜1) → 現場の座標（中心からのm）。ずれを直した昔の写真（s.sh）なら、その分も動かす */
+const tmat = (s, id, z, x, y) => {
+  const m = MC.T(s.zone, z, x, y),
+    q = [m[0], m[1], m[2], m[3], m[4] - s.c[0], m[5] - s.c[1]],
+    T = s.sh?.[id];
+  return T ? G.mul(T, q) : q;
+};
+const tcover = (s, id, b, z) => {
+  const T = s.sh?.[id];
+  if (T) {
+    const I = G.inv(T);
+    b = G.bbox(
+      [
+        [b[0], b[1]],
+        [b[2], b[1]],
+        [b[2], b[3]],
+        [b[0], b[3]]
+      ].map(p => G.ap(I, p))
+    );
+  }
+  return MC.cover(s, b, z);
+};
 /* ---- 緯度経度 ⇄ タイルの番号 ---- */
 const MC = {
   xy: (la, lo, z) => {
@@ -70,7 +96,7 @@ const MC = {
   mpp: la => 156543.034 * Math.cos((la * Math.PI) / 180)
 };
 
-/* ================= 1. 地理院タイル ================= */
+/* ================= 1. 地理院タイル・OpenStreetMap ================= */
 MapView.prototype.tiles = function (c, id) {
   const s = this.site,
     t = TILE[id];
@@ -79,18 +105,20 @@ MapView.prototype.tiles = function (c, id) {
     a = this.toM([0, this.h]),
     b = this.toM([this.w, 0]),
     la = Site.ll(s, [this.v.x, this.v.y])[0];
-  let z = Math.max(5, Math.min(t[2], Math.round(Math.log2(MC.mpp(la) * S * Math.min(2, this.dpr) * 0.85)))),
-    L = MC.cover(s, [a[0], a[1], b[0], b[1]], z);
-  while (L.length > 160 && z > 5) L = MC.cover(s, [a[0], a[1], b[0], b[1]], --z);
+  const osm = !t[0],
+    box = [a[0], a[1], b[0], b[1]];
+  let z = Math.max(5, Math.min(t[2], Math.round(Math.log2(MC.mpp(la) * S * (osm ? Math.min(1.35, this.dpr) : Math.min(2, this.dpr)) * 0.85)))),
+    L = tcover(s, id, box, z);
+  while (L.length > (osm ? 70 : 160) && z > 5) L = tcover(s, id, box, --z);
   let shown = 0,
     ng = 0;
   this.world(c);
   c.imageSmoothingQuality = 'high';
   const put = (i, x, y, sx, sy, w) => {
-    const m = MC.T(s.zone, z, x, y),
+    const m = tmat(s, id, z, x, y),
       e = 0.35 / 256;
     c.save();
-    c.transform(m[0], m[1], m[2], m[3], m[4] - s.c[0], m[5] - s.c[1]);
+    c.transform(...m);
     c.drawImage(i, sx, sy, w, w, 0, 0, 1 + e, 1 + e);
     c.restore();
   };
@@ -120,7 +148,7 @@ MapView.prototype.tiles = function (c, id) {
   }
   if (!shown && ng === L.length && L.length)
     this.none = navigator.onLine
-      ? id === 'map' || id === 'photo'
+      ? id === 'map' || id === 'photo' || osm
         ? '地図を読み込めない。少し待つと、もう一度読み込む'
         : 'ここには、この年代の写真がない'
       : '電波がないので表示できない。前に開いた所か、端末に入れた所なら出る';
@@ -755,14 +783,14 @@ const liveOrtho = async (s, id, V, px) => {
   let got = 0;
   const wait = i => Promise.race([i.done, new Promise(r => setTimeout(() => r(null), 12000))]);
   await Promise.all(
-    MC.cover(s, V.box, z).map(async ([x, y]) => {
+    tcover(s, id, V.box, z).map(async ([x, y]) => {
       for (let k = 0; k <= 2; k++) {
         const i = map.image(turl(t, z - k, x >> k, y >> k));
         await wait(i);
         if (!i.ok) continue;
         const w = 256 >> k,
-          m = MC.T(s.zone, z, x, y);
-        c.setTransform(ppm * m[0], -ppm * m[1], ppm * m[2], -ppm * m[3], ppm * (m[4] - s.c[0] - V.box[0]), ppm * (V.box[3] - (m[5] - s.c[1])));
+          m = tmat(s, id, z, x, y);
+        c.setTransform(ppm * m[0], -ppm * m[1], ppm * m[2], -ppm * m[3], ppm * (m[4] - V.box[0]), ppm * (V.box[3] - m[5]));
         c.drawImage(i, (x & (2 ** k - 1)) * w, (y & (2 ** k - 1)) * w, w, w, 0, 0, 1.002, 1.002);
         got++;
         return;
@@ -770,7 +798,7 @@ const liveOrtho = async (s, id, V, px) => {
     })
   );
   if (!got) return null;
-  if (id !== 'z17' && id !== 'map') {
+  if (!/^(z17|map|osm)/.test(id)) {
     c.setTransform(1, 0, 0, 1, 0, 0);
     sharpen(c, px, H2);
   }
@@ -1028,6 +1056,57 @@ const autoPlace = async () => {
   map.v.s = Math.min(map.v.s, Math.max(2.4, Math.min(map.w - map.inset.l - map.inset.r, map.h - map.inset.t - map.inset.b) / 95));
   view();
 };
+/* ----- 昔の写真のずれを直す： 写真と筆の同じ場所を選ぶか、指で動かす。直した分は s.sh に「中心からのm」の行列で入れる ----- */
+const oldNow = () => [map.cmp?.layer, map.base].find(k => OLD.some(o => o[0] === k)),
+  oldName = k => OLD.find(o => o[0] === k)?.[1] || '昔';
+const alignPic = id => {
+  const s = A.site,
+    c = s.c;
+  align('pic', { id, name: `${oldName(id)}の写真`, T: G.mul([1, 0, 0, 1, c[0], c[1]], G.mul(s.sh?.[id] || G.I, [1, 0, 0, 1, -c[0], -c[1]])) });
+};
+{
+  const O = PANEL.over;
+  PANEL.over = s => {
+    const L = O(s),
+      id = s.geo && oldNow();
+    if (!id) return L;
+    const T = s.sh?.[id] || null,
+      T0 = s.sh0?.[id] || null,
+      moved = JSON.stringify(T) !== JSON.stringify(T0); // T0＝現場ファイルに、はじめから入っていた直し
+    L.unshift(
+      h('h3', {}, `${oldName(id)}の写真のずれ`),
+      h(
+        'p',
+        { class: 'note' },
+        T
+          ? `約${G.dist(G.ap(T, [0, 0]), [0, 0]).toFixed(1)}m動かして、筆に合わせてある。`
+          : '昔の写真は、場所によって10mくらいずれている。道路や田んぼの形を見て、筆に合わせて動かせる。'
+      ),
+      h(
+        'div',
+        { class: 'row' },
+        h('button', { class: 'btn', disabled: !A.ready, onclick: () => alignPic(id) }, T ? '合わせ直す' : '写真を動かして合わせる'),
+        moved
+          ? h(
+              'button',
+              {
+                class: 'btn',
+                onclick: () => {
+                  s.sh = { ...s.sh, [id]: T0 };
+                  saveSite({ sh: s.sh });
+                  map.redraw();
+                  render();
+                  toast('元の位置に戻した');
+                }
+              },
+              '元の位置に戻す'
+            )
+          : null
+      )
+    );
+    return L;
+  };
+}
 {
   const ct = closeTool;
   closeTool = () => {
@@ -1457,7 +1536,11 @@ const healArea = async s => {
       L.length - 1,
       0,
       h('h3', {}, '電波のない所で使う'),
-      h('p', { class: 'note' }, 'この現場のまわり130mの地図・写真・昔の写真を、端末に入れておく。'),
+      h(
+        'p',
+        { class: 'note' },
+        'この現場のまわり130mの地図・写真・昔の写真を、端末に入れておく（国土地理院の分。OSMは、まとめて取っておくのが禁止なので入らない）。'
+      ),
       h('div', { class: 'row' }, h('button', { class: 'btn', disabled: !s.geo, onclick: e => saveArea(e.currentTarget) }, '端末に入れておく'))
     );
     return L;
@@ -1519,6 +1602,7 @@ const welcome = () => {
         '法務省の登記所備付地図データから、申請地・隣接・まわりの筆を取り出して、今の地図と航空写真に重ねる。SIMA・PDF・Excelもその場で作れる。'
       ),
       h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => newSite() }, ic('plus'), '地図XMLから始める'), siteBtn()),
+      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: pasteSites }, ic('copy'), 'コピーした現場を貼りつける')),
       h(
         'div',
         { class: 'row' },
@@ -1533,7 +1617,11 @@ const welcome = () => {
         'から市区町村ごとに無料で取れる（ログインがいる）。落としたzipは、開かずにそのまま入れればいい。',
         lk(LNK.moj, '法務省の説明')
       ),
-      h('p', { class: 'note' }, '入れたデータは、この端末の中だけに保存する。どこにも送らない（地図の画像だけ国土地理院から読み込む）。'),
+      h(
+        'p',
+        { class: 'note' },
+        '入れたデータは、この端末の中だけに保存する。どこにも送らない（地図の画像だけ、国土地理院か、選んだときはOpenStreetMapから読み込む）。'
+      ),
       ios && !app
         ? h(
             'p',

@@ -39,7 +39,10 @@ const showList = on => {
             })
           : null,
         h('button', { class: 'btn go', onclick: () => newSite() }, ic('plus'), '現場を足す'),
-        siteBtn()
+        siteBtn(),
+        LIVE
+          ? h('button', { class: 'btn', onclick: pasteSites }, ic('copy'), '貼りつける')
+          : h('button', { class: 'btn', onclick: () => copyDlg() }, ic('copy'), '公開サイトへ移す')
       ),
       h('div', { id: 'bak', hidden: true }),
       h('div', { id: 'next' }),

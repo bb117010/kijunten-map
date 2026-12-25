@@ -46,6 +46,8 @@ const start = async st => {
     d => {
       if (d) {
         A.set = { ...d };
+        figLoad();
+        map.redraw();
         if (A.tab === 'out') render();
       }
     },

@@ -151,9 +151,17 @@ const drawTool = () => {
         ? h(
             'p',
             { class: 'do' },
-            a.kind === 'grp' ? 'なぞって、いい所まで動かす。2本指（ホイール）で地図の拡大' : '1本指でなぞると図が動く。2本指（ホイール）で地図の拡大'
+            a.kind === 'grp'
+              ? 'なぞって、いい所まで動かす。2本指（ホイール）で地図の拡大'
+              : `1本指でなぞると${a.kind === 'pic' ? '写真' : '図'}が動く。2本指（ホイール）で地図の拡大`
           )
-        : h('p', { class: 'do' }, a.pend ? '② 地図の、同じ場所をタップ' : `① ${a.kind === 'lots' ? '筆' : '重ねた図'}の目印（角など）をタップ`),
+        : h(
+            'p',
+            { class: 'do' },
+            a.pend
+              ? `② ${a.kind === 'pic' ? '筆' : '地図'}の、同じ場所をタップ`
+              : `① ${{ lots: '筆', pic: '写真' }[a.kind] || '重ねた図'}の目印（角など）をタップ`
+          ),
       a.drag
         ? h(
             'div',
@@ -255,7 +263,14 @@ const alSet = T => {
       l.enH = l.enH0.map(r => r.map(p => G.ap(T, p)));
     }
     Site.place(s);
-  } else a.o.T = T;
+  } else {
+    a.o.T = T;
+    if (a.kind === 'pic')
+      s.sh = {
+        ...s.sh,
+        [a.o.id]: G.mul([1, 0, 0, 1, -s.c[0], -s.c[1]], G.mul(T, [1, 0, 0, 1, s.c[0], s.c[1]])).map((v, i) => +v.toFixed(i < 4 ? 7 : 3))
+      };
+  }
   map.redraw();
 };
 const alFit = () => {
@@ -288,7 +303,7 @@ const align = (kind, o) => {
     pend: null,
     scale: kind !== 'grp',
     affine: false,
-    drag: kind === 'grp'
+    drag: kind === 'grp' || kind === 'pic'
   };
   openTool('align');
 };
@@ -307,7 +322,7 @@ const alTap = q => {
     } else if (a.kind === 'grp') {
       const n = map.snap(q, 18, mine);
       a.pend = n ? n.l.en0[n.i] : G.ap(G.inv(a.T), free);
-    } else a.pend = map.overSnap(a.o, q, 18) || G.ap(G.inv(a.T), free);
+    } else a.pend = (a.kind !== 'pic' && map.overSnap(a.o, q, 18)) || G.ap(G.inv(a.T), free);
   } else {
     let d = null;
     if (a.kind === 'lots') {
@@ -373,6 +388,9 @@ const alDone = () => {
     A.site.fit = 'estimated';
     A.site.rough = false;
     toast('筆の位置を保存した');
+  } else if (a.kind === 'pic') {
+    saveSite({ sh: A.site.sh });
+    toast('写真の位置を保存した');
   } else {
     a.o.T = T;
     saveOver(a.o);
@@ -1058,10 +1076,20 @@ PANEL.over = s => {
       tg('num', '地番'),
       tg('names', '点番号'),
       s.kpl.length ? tg('kp', '基準点') : null,
-      s.base ? tg('line', '道路・建物の線') : null,
+      s.base || (LIVE && s.geo) ? tg('line', '道路・建物の線') : null,
       tg('around', 'まわりの筆'),
-      s.rd.length ? tg('road', '道路の路線名') : null
+      s.rd.length ? tg('road', '道路の路線名') : null,
+      tg('grid', 'トンボ'),
+      tg('north', '方位')
     ),
+    map.show.grid
+      ? h(
+          'p',
+          { class: 'note' },
+          `トンボは、${s.geo ? `公共座標${s.zone}系` : '元の図面の任意座標'}の十字。間隔は、拡大に合わせて変わる。${s.geo && s.fit !== 'exact' ? '筆の位置のほうは推定。' : ''}`
+        )
+      : null,
+    h('p', { class: 'note' }, '図面（PDF）のトンボ・方位・地図の種類は、「出力」で選ぶ。'),
     h('h3', {}, '筆の塗り分け'),
     h(
       'div',
@@ -1283,8 +1311,9 @@ const sharpen = (c, w, hh) => {
 /** 写真を、紙の窓に合わせて切り出す */
 const ortho = async (s, id, V, px) => {
   if (LIVE) return liveOrtho(s, id, V, px);
-  const L = s.img[id],
-    cv = document.createElement('canvas'),
+  const L = s.img?.[id];
+  if (!L) return null;
+  const cv = document.createElement('canvas'),
     H2 = Math.round((px * V.h) / V.w);
   cv.width = px;
   cv.height = H2;
@@ -1300,7 +1329,7 @@ const ortho = async (s, id, V, px) => {
   c.imageSmoothingQuality = 'high';
   c.setTransform(f * m[0], -f * m[1], f * m[2], -f * m[3], f * (m[4] - ox - V.box[0]), f * (V.box[3] - (m[5] - oy)));
   c.drawImage(im, 0, 0);
-  if (id !== 'z17') sharpen(c, px, H2);
+  if (!/^(z17|osm)/.test(id)) sharpen(c, px, H2);
   return cv;
 };
 A.pages = new Set(['map', 'photo', 'calc', 'list']);
@@ -1351,10 +1380,10 @@ const run = async (b, fn) => {
   }
 };
 /* ================= 現場ファイル（ほかの端末や、GitHubに置いた版に移す） ================= */
-const SET = ['target', 'adj', 'near', 'T', 'geo', 'zone', 'c', 'rough', 'year', 'name', 'tol', 'roads', 'rmap', 'pn', 'sim'],
+const SET = ['target', 'adj', 'near', 'T', 'geo', 'zone', 'c', 'rough', 'year', 'name', 'tol', 'roads', 'rmap', 'pn', 'sim', 'sh'],
   allIds = siteIds;
 /** もうある現場に上書きするとき、ファイルに入っていなければ、この端末で決めたものを残す */
-const KEEP = ['year', 'name', 'tol', 'roads', 'rmap', 'pn', 'sim'];
+const KEEP = ['year', 'name', 'tol', 'roads', 'rmap', 'pn', 'sim', 'sh'];
 const exportSites = async ids => {
   const sites = [];
   for (const i of ids) {
@@ -1382,8 +1411,7 @@ const exportSites = async ids => {
 };
 const importSites = async files => {
   toast('現場ファイルを読み込み中…', 60000);
-  let last = null,
-    n = 0,
+  let n = 0,
     up = 0;
   const done = [];
   const okId = k => /^[A-Za-z0-9_\-.~:@+]{1,80}$/.test(k);
@@ -1450,7 +1478,6 @@ const importSites = async files => {
           for (let p = 0; p < m; p++) await Store.save(`sites/${id}/over/${o.k}/part/p${p}`, { d: o.z.slice(p * N, (p + 1) * N) }, true);
           await Store.save(`sites/${id}/over/${o.k}`, { ...o.m, n: m }, true);
         }
-        last = id;
         n++;
         done.push(id);
       }
@@ -1459,7 +1486,7 @@ const importSites = async files => {
     bakMark(done);
     if ($('#dlg').open) $('#dlg').close();
     siteTabs();
-    await openSite(last);
+    await openSite(done[0]);
     toast(`${n}か所の現場を読み込んだ${up ? `（うち${up}か所は上書き）` : ''}`);
   } catch (e) {
     console.warn(e);
@@ -1467,7 +1494,158 @@ const importSites = async files => {
     dlg('読み込めなかった', [h('p', {}, e.message), h('div', { class: 'row' }, siteBtn('btn go'))]);
   }
 };
+/* ----- ファイルを使わずに移す： 現場のデータを文字にしてコピーし、公開版で貼りつける ----- */
+const PASTE = 'fudemap1:',
+  PUB = 'https://bb117010.github.io/kijunten-map/fude/';
+/** 文字にした現場。道路・建物の線は、公開版が国土地理院から読み込むので、のせない */
+const copyText = async ids => {
+  const j = JSON.parse(await exportSites(ids));
+  for (const q of j.sites) delete q.geom.base;
+  return PASTE + Store.zip(j);
+};
+const copyDlg = () => {
+  const all = allIds(),
+    one = A.sid && A.sid !== 'sample' ? A.sid : null;
+  let ids = all,
+    t = '',
+    n = 0;
+  const go = h('button', { class: 'btn go', disabled: true }, '用意している…'),
+    st = h('p', { class: 'note', role: 'status' }),
+    box = h('div', { style: 'display:grid;gap:10px' }),
+    pick = h('div', { class: 'segs', role: 'group', 'aria-label': 'どの現場を移す？', hidden: !(one && all.length > 1) });
+  const name = () => (ids.length > 1 ? `${ids.length}か所をコピー` : 'この現場をコピー'),
+    ready = async () => {
+      const me = ++n;
+      pick.replaceChildren(
+        ...[
+          [all, `全部（${all.length}か所）`],
+          [[one], 'この現場だけ']
+        ].map(([L, w]) =>
+          h(
+            'button',
+            {
+              'aria-pressed': String(L.length === ids.length),
+              onclick: () => {
+                ids = L;
+                ready();
+              }
+            },
+            w
+          )
+        )
+      );
+      go.disabled = true;
+      go.replaceChildren('用意している…');
+      box.replaceChildren();
+      st.textContent = '';
+      try {
+        const v = await copyText(ids);
+        if (me !== n) return;
+        t = v;
+        go.disabled = false;
+        go.replaceChildren(ic('copy'), name());
+        go.focus({ preventScroll: true });
+      } catch (e) {
+        if (me === n) st.textContent = '用意できなかった：' + e.message;
+      }
+    };
+  dlg(LIVE ? 'コピーで移す' : '公開サイトへ移す', [
+    h('p', {}, `現場を、書き込んだ内容ごと${LIVE ? 'ほかの端末の筆マップ' : '公開サイト'}に入れる。ファイルは使わない。`),
+    pick,
+    h(
+      'ol',
+      { class: 'steps' },
+      h('li', {}, go, st, box),
+      h('li', {}, LIVE ? 'ほかの端末やブラウザで、筆マップを開く' : lk(PUB, '公開サイトを開く', 'btn')),
+      h('li', {}, '「コピーした現場を貼りつける」を押す（はじめの画面か、「現場を足す」の中）')
+    ),
+    h('p', { class: 'note' }, 'コピーした中身には、地番や、書き込んだ所有者の名前も入っている。メッセージなど、ほかの所には貼らないように。')
+  ]);
+  const ok = () => {
+    st.textContent = 'コピーした。つぎは、移す先で貼りつける';
+    go.replaceChildren(ic('copy'), 'もう一度コピー');
+  };
+  go.onclick = () => {
+    const x = h('textarea', { readonly: true, rows: 3, 'aria-label': 'コピーする文字' });
+    x.value = t;
+    const byHand = () => {
+      st.textContent = '';
+      box.replaceChildren(h('p', { class: 'note' }, 'ここを長押しして「すべてを選択」→「コピー」（パソコンは Ctrl+C）'), x);
+      x.focus();
+      x.select();
+    };
+    const old = () => {
+      let done = false;
+      box.replaceChildren(x);
+      x.focus();
+      x.select();
+      x.setSelectionRange(0, t.length);
+      try {
+        done = document.execCommand('copy');
+      } catch {
+        done = false;
+      }
+      if (done) {
+        box.replaceChildren();
+        ok();
+      } else byHand();
+    };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(t).then(ok, old);
+    else old();
+  };
+  ready();
+};
+/** コピーした現場を読み込む。読み取れないときは、貼りつける欄を出す */
+const pasteSites = async () => {
+  const take = async t => {
+    t = String(t || '').trim();
+    const i = t.indexOf(PASTE),
+      z = i < 0 ? '' : t.slice(i + PASTE.length).replace(/\s/g, '');
+    if (!/^[A-Za-z0-9+/]{20,}=*$/.test(z)) return false;
+    let j;
+    try {
+      j = Store.unzip(z);
+    } catch {
+      throw new Error('コピーが途中で切れている。もう一度コピーしてから');
+    }
+    await importSites([new File([JSON.stringify(j)], 'コピーした現場.json')]);
+    return true;
+  };
+  let t = null;
+  try {
+    t = await navigator.clipboard.readText();
+  } catch {
+    t = null;
+  }
+  try {
+    if (t && (await take(t))) return;
+  } catch (e) {
+    toast(e.message, 5000);
+  }
+  const x = h('textarea', { rows: 4, 'aria-label': '貼りつける欄', placeholder: 'ここに貼りつける' }),
+    m = h('p', { class: 'note', role: 'status' }, t === null ? '' : 'コピーしてあるのは、現場のデータではないみたい。');
+  x.addEventListener('input', async () => {
+    if (!x.value.trim()) return;
+    try {
+      if (!(await take(x.value))) m.textContent = '現場のデータではないみたい。コピーし直してから貼りつけて';
+    } catch (e) {
+      m.textContent = e.message;
+    }
+  });
+  dlg('コピーした現場を貼りつける', [
+    h(
+      'p',
+      {},
+      'もとの筆マップで「出力」→「公開サイトへ移す」（公開版は「コピーで移す」）を押すと、現場をコピーできる。コピーしたら、下の欄を長押しして「ペースト」（パソコンは Ctrl+V）。'
+    ),
+    x,
+    m,
+    h('p', { class: 'note' }, '読み込んだ現場は、この端末の中だけに入る。')
+  ]);
+  x.focus();
+};
 const DO = {
+  copy: async () => copyDlg(),
   file: b =>
     run(b, async () => {
       const ids = A.all ? allIds() : [A.sid];
@@ -1528,7 +1706,22 @@ const DO = {
     }),
   png: b =>
     run(b, async () => {
-      const w = await new Promise(r => $('#map').toBlob(r, 'image/png'));
+      const m = $('#map'),
+        d = map.dpr,
+        cv = h('canvas', { width: m.width, height: Math.round((map.h - map.inset.b) * d) }),
+        c = cv.getContext('2d'),
+        t = $('#credit').textContent + (/OpenStreetMap/.test($('#credit').textContent) ? '（openstreetmap.org/copyright）' : '');
+      c.drawImage(m, 0, 0);
+      c.scale(d, d);
+      c.font = `11px ${FONT}`;
+      const w1 = c.measureText(t).width + 12,
+        H1 = map.h - map.inset.b;
+      c.fillStyle = 'rgba(255,255,255,.88)';
+      c.fillRect(map.w - w1, H1 - 18, w1, 18);
+      c.fillStyle = '#33414f';
+      c.textBaseline = 'middle';
+      c.fillText(t, map.w - w1 + 6, H1 - 8.5);
+      const w = await new Promise(r => cv.toBlob(r, 'image/png'));
       return saveFile(`地図_${base([{ s: A.site }])}.png`, new Uint8Array(await w.arrayBuffer()));
     })
 };
@@ -1576,6 +1769,90 @@ const zoomPage = async k => {
     { set: setOf(), ortho }
   );
 };
+/** 図面の見た目（方位・トンボ・地図の下地）。選んだものは、事務所名と一緒におぼえておく */
+const figLoad = () => {
+  const f = A.set;
+  Object.assign(Pdf.fig, {
+    north: f.north in Pdf.NORTH || f.north === 'none' ? f.north : 'duo',
+    grid: [0, 1, 2].includes(f.grid) ? f.grid : null,
+    bg: ['gsi', 'osm', 'none'].includes(f.bg) ? f.bg : 'gsi'
+  });
+};
+const figSet = p => {
+  Object.assign(A.set, p);
+  figLoad();
+  Store.save('app/settings', p).catch(() => toast('保存できなかった'));
+  render();
+  map.redraw();
+};
+const figBox = s => {
+  const off = Store.mode === 'wait',
+    seg = (label, L, cur, key, ng = {}) =>
+      h(
+        'div',
+        { class: 'segs', role: 'group', 'aria-label': label },
+        L.map(([k, n]) => h('button', { 'aria-pressed': String(cur === k), disabled: off || !!ng[k], onclick: () => figSet({ [key]: k }) }, n))
+      ),
+    osm = Pdf.hasOsm(s),
+    g = Pdf.fig.grid ?? (s.fit === 'exact' ? 2 : 0);
+  return h(
+    'div',
+    { class: 'fig' },
+    h('h4', {}, '方位'),
+    h(
+      'div',
+      { class: 'norths', role: 'group', 'aria-label': '方位の形' },
+      [...Object.entries(Pdf.NORTH).map(([k, v]) => [k, v[0]]), ['none', 'なし']].map(([k, n]) => {
+        const c = h('canvas', { width: 76, height: 128, 'aria-hidden': 'true' });
+        if (k !== 'none') {
+          const pp = new Pdf.CanvasPainter(() => c.getContext('2d'));
+          pp.page(20, 33.7);
+          Pdf.north(pp, 10, 31.6, 0.97, k);
+        }
+        return h('button', { 'aria-pressed': String(Pdf.fig.north === k), disabled: off, onclick: () => figSet({ north: k }) }, c, h('span', {}, n));
+      })
+    ),
+    h('h4', {}, 'トンボ（座標の十字）'),
+    seg(
+      'トンボ',
+      [
+        [0, 'なし'],
+        [1, '十字だけ'],
+        [2, '座標つき']
+      ],
+      g,
+      'grid'
+    ),
+    g && s.fit !== 'exact'
+      ? h(
+          'p',
+          { class: 'note' },
+          s.geo
+            ? `公共座標${s.zone}系の十字。この図面は任意座標なので、筆の位置のほうは推定（図にもそう書く）。`
+            : '場所を決めていないので、元の図面の任意座標の十字になる。'
+        )
+      : null,
+    h('h4', {}, '地図の下地'),
+    seg(
+      '地図の下地',
+      [['gsi', '国土地理院'], ...(LIVE || osm ? [['osm', 'OSM']] : []), ['none', 'なし']],
+      Pdf.fig.bg === 'osm' && !osm ? 'gsi' : Pdf.fig.bg,
+      'bg',
+      { osm: !osm }
+    ),
+    Pdf.fig.bg === 'osm' && osm
+      ? h(
+          'p',
+          { class: 'note' },
+          '隣接図・案内図・今の地図が、OpenStreetMapになる。絵の地図なので、大きく刷ると国土地理院より粗い。住宅地では、建物があまり描かれていない所も多い。'
+        )
+      : !LIVE && !osm
+        ? h('p', { class: 'note' }, 'OpenStreetMapは、公開サイトのほうで選べる（Claudeの中では、外の地図を読み込めない）。')
+        : LIVE && !osm
+          ? h('p', { class: 'note' }, 'OSMは、「重ねる」で場所を決めると選べる。')
+          : null
+  );
+};
 PANEL.out = s => {
   const line = (n, t, k, lab) =>
       h('div', {}, h('b', {}, n), h('button', { class: 'btn sm', onclick: e => DO[k](e.currentTarget) }, lab || '保存'), h('p', {}, t)),
@@ -1616,6 +1893,7 @@ PANEL.out = s => {
         )
       )
     ),
+    figBox(s),
     h(
       'div',
       { class: 'grid2' },
@@ -1719,6 +1997,14 @@ PANEL.out = s => {
           ? 'ほかの端末に移す用。書き込んだ内容と重ねた図も入る。読み込むときは「現場を足す」から'
           : 'GitHubに置いた版や、ほかの端末に移す用。書き込んだ内容と重ねた図も入る',
         'file'
+      ),
+      line(
+        LIVE ? 'コピーで移す' : '公開サイトへ移す',
+        LIVE
+          ? 'ファイルを使わずに、コピーと貼りつけで、ほかの端末やブラウザの筆マップに移す'
+          : 'ファイルを使わずに、コピーと貼りつけで、公開版の筆マップに移す',
+        'copy',
+        'ひらく'
       ),
       line('今の地図の画像', '左に見えている地図をそのままPNGに'.replace('左に', phone.matches ? '上に' : '右に'), 'png')
     ),
@@ -1948,6 +2234,7 @@ const newSite = async files => {
       '市区町村まるごとのzipでも、番号ごとのzipでも、開かずにそのままでOK。いくつかまとめてでもいい。書き出した「現場ファイル」もここから',
       load
     ),
+    h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: pasteSites }, ic('copy'), 'コピーした現場を貼りつける')),
     pr,
     st,
     found,

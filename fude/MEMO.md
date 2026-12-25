@@ -23,6 +23,9 @@
 | 公差のはじめの区分（甲二） | `js/app.js`・`js/site.js` の `'甲二'` |
 | 試算のはじめの数字（建ぺい率60・容積率200・1軒150㎡・1階55㎡） | `js/sim.js` の `Sim.DEF`。通路や道の幅は、すぐ下の `PW`・`RW`・`CL` |
 | 点名のはじめの付け方（左回りでK1から） | `js/app.js` の `pnBox` の `{ h: 'K', d: 1, n: 1 }` |
+| 図面の方位の形 | `js/pdf.js` の `NORTH`。1行足せば「出力」にも出る。書き方は、すぐ上の説明のとおり（足もとが原点、高さ30mm・幅は左右8mmまで） |
+| 図面のトンボの間隔 | `js/pdf.js` の `gStep`（縮尺ごとの間隔）。画面のほうは `js/map.js` の `grid()` |
+| 背景のボタン（地図・OSM・写真…） | `js/app.js` の `BASES`（ボタン）と `OLD`（▾の中）。画像の住所は `js/live.js` の `TILE` と `OSM` |
 | PDFの紙面 | `js/pdf.js` の `pageMap`（隣接図）・`pagePhoto`（写真）・`pageCalc`（求積表）・`pageList`（面積表） |
 | 色 | `css/app.css` の上のほうの `:root` |
 
@@ -59,7 +62,7 @@ const yearOf = id => {
 | `js/sample.js` | 見本の現場（陸上競技場の上にならべた架空の筆） |
 | `js/help.js` | 使い方の窓。文は、いちばん上の `HELP` |
 | `js/fit.js` | 任意座標の図面を、道路の線に自動で合わせる |
-| `js/live.js` | 国土地理院の地図・写真・線の地図、街区基準点、現在地、オフライン、はじめの画面 |
+| `js/live.js` | 国土地理院の地図・写真・線の地図、OpenStreetMap、昔の写真のずれ直し、街区基準点、現在地、オフライン、はじめの画面 |
 | `js/worker.js` | 裏で動く係（大きいXMLを読んでも画面が固まらない） |
 | `js/boot.js` | 起動 |
 | `sw.js` | 電波がなくても開けるようにする係。ファイルを直しても、ここは変えなくていい |
@@ -69,25 +72,27 @@ const yearOf = id => {
 
 保存は鍵と値。鍵は次のとおり。
 
-- `sites/（現場ID）` … `title`, `geom`（筆の図形。gzip+base64。`Store.unzip`で開く）, `made`, `name`, `year`, `target`, `adj`, `near`, `T`, `geo`, `zone`, `c`, `rough`, `tol`（公差の精度区分）, `roads`（道路の路線名）, `rmap`（市の路線図のリンク）, `pn`（申請地の点名の付け方。`false`なら元のまま）, `sim`（試算の条件）
+- `sites/（現場ID）` … `title`, `geom`（筆の図形。gzip+base64。`Store.unzip`で開く）, `made`, `name`, `year`, `target`, `adj`, `near`, `T`, `geo`, `zone`, `c`, `rough`, `tol`（公差の精度区分）, `roads`（道路の路線名）, `rmap`（市の路線図のリンク）, `pn`（申請地の点名の付け方。`false`なら元のまま）, `sim`（試算の条件）, `sh`（昔の写真のずれ直し）
 - `sites/（現場ID）/lots/（筆ID）` … `chimoku`, `toki`（登記地積）, `owner`, `addr`（住所）, `jis`（実測）, `memo`, `tachi`（''まだ / req依頼中 / set日程決定 / done済 / na不要）, `date`, `time`
 - `sites/（現場ID）/over/（重ねるデータID）` … 重ねた図
-- `app/settings` … `office`, `author`, `tel`, `oaddr`, `letter`（お願い文の直した文）
+- `app/settings` … `office`, `author`, `tel`, `oaddr`, `letter`（お願い文の直した文）, `north`（方位の形）, `grid`（トンボ。0なし・1十字だけ・2座標つき）, `bg`（図面の下地。gsi・osm・none）
 - `mod/（現場ID）` `bak/（現場ID）` … 最後に書きかえた時刻、最後に控えを取った時刻
 
 `roads` は `[{ i, x, y, a, k, n, w, s }]`（x・y は `[東, 北]` の座標、a は東から左回りの度、k 種別、n 路線名、w 幅員、s 出どころ）。
 `pn` は `{ h, d, n, i }`（h 頭の文字、d は 1 で左回り・-1 で右回り、n はじめの番号、i 始まりの点が元の並びの何番目か）。`Site.names` が、申請地の点の並びごとそろえる。
+`sh` は `{ y70: [a, b, c, d, e, f] }`（写真の種類ごと。現場の中心からのmで、写真の場所 → 直した場所）。
 
 筆を書きかえるときは `edit(筆ID, { 項目: 値 }, true)`。画面を描き直すのは `render()`、地図だけなら `map.redraw()`。
 
 現場ファイル（控え）は `{ app: 'fudemap', v: 1, sites: [{ id, title, made, set, geom, lots, over }] }` のJSON。
+「コピーで移す」は、これから道路・建物の線（`geom.base`）を抜いて、`fudemap1:` のあとに gzip+base64 でつないだ文字。
 
 ## 座標のきまり
 
 - 測量の座標は X=北、Y=東（m）。画面や計算の中では `[東, 北]` の順の配列
 - `l.raw` … 元の図面の座標 `[X, Y]`。面積・辺長・SIMAはこれを使う（元の値のまま、変換しない）
 - `l.ring` … 地図に重ねる座標 `[東, 北]`（`s.c` を引いた値）
-- `s.T` … `[a, b, c, d]` の相似変換。任意座標を公共座標に合わせる
+- `s.T` … `[a, b, c, d, e, f]` の変換（`G.ap(T, p)`）。任意座標を公共座標に合わせる
 - `s.fit` … `exact`（はじめから公共座標）/ `estimated`（合わせた推定）/ `none`（まだ場所がない）
 - `s.zone` … 平面直角座標の系（福岡は2系）
 
@@ -96,7 +101,8 @@ const yearOf = id => {
 - 文字は必ず `h('b', {}, 文字)` のように入れる（`innerHTML` は使わない）
 - 項目を1つ足すときは、`app.js` の `PANEL.lot`（入力欄）と `site.js` の `Site.xlsx`（Excel）をそろえる
 - PDFの字体（BIZ UDPゴシック）にない字は〓になる
-- 地理院タイルの出典表示（`credit()`）は消さない
-- `index.html` の `Content-Security-Policy` で、つないでいい相手を国土地理院とGoogle Fontsだけに絞っている。ほかのサイトから何か読み込むときは、ここに足さないと動かない
+- 地理院タイルとOpenStreetMapの出典表示（`credit()`）は消さない。PDFの出典（`SRC`・`osmText`）も同じ
+- OpenStreetMapの画像は、まとめて取っておくのが禁止（[きまり](https://operations.osmfoundation.org/policies/tiles/)）。「端末に入れておく」や `sw.js` には入れない
+- `index.html` の `Content-Security-Policy` で、つないでいい相手を国土地理院・OpenStreetMap・Google Fontsだけに絞っている。ほかのサイトから何か読み込むときは、ここに足さないと動かない
 - `index.html` に直接 `<script>…</script>` を書いても動かない（上の決まりのため）。必ず `js/` のファイルにする
 - 新しいjsファイルを足したら、`index.html` の `<script>` に1行足す（`boot.js` はいつも最後）
