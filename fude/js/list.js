@@ -16,8 +16,7 @@ const showList = on => {
   if (map.tool) closeTool();
   LS.q = '';
   LS.shut.clear();
-  const ios = /iP(hone|ad|od)/.test(navigator.userAgent),
-    many = siteIds().length > 5;
+  const many = siteIds().length > 5;
   L.replaceChildren(
     h(
       'div',
@@ -40,23 +39,7 @@ const showList = on => {
             })
           : null,
         h('button', { class: 'btn go', onclick: () => newSite() }, ic('plus'), '現場を足す'),
-        h(
-          'label',
-          { class: 'btn' },
-          ic('file'),
-          '現場ファイルを開く',
-          h('input', {
-            type: 'file',
-            multiple: true,
-            accept: ios ? null : '.json',
-            'aria-label': '現場ファイルを開く',
-            onchange: e => {
-              const f = [...e.target.files];
-              e.target.value = '';
-              if (f.length) importSites(f);
-            }
-          })
-        )
+        siteBtn()
       ),
       h('div', { id: 'bak', hidden: true }),
       h('div', { id: 'next' }),
@@ -200,7 +183,9 @@ const siteCard = id => {
         th,
         h('span', { class: 'tx' }, h('b', {}, n), sub, more)
       ),
-      h('button', { class: 'icon dots', 'aria-label': `${n} の設定`, onclick: () => siteSet(id) }, ic('dots'))
+      id === 'sample'
+        ? h('button', { class: 'icon dots', 'aria-label': '見本を消す', title: '見本を消す', onclick: () => dropSite(id) }, ic('trash'))
+        : h('button', { class: 'icon dots', 'aria-label': `${n} の設定`, onclick: () => siteSet(id) }, ic('dots'))
     );
   el.fill = async () => {
     const r = await recOf(id);

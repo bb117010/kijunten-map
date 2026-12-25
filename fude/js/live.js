@@ -1462,28 +1462,7 @@ const welcome = () => {
         {},
         '法務省の登記所備付地図データから、申請地・隣接・まわりの筆を取り出して、今の地図と航空写真に重ねる。SIMA・PDF・Excelもその場で作れる。'
       ),
-      h(
-        'div',
-        { class: 'row' },
-        h('button', { class: 'btn go', onclick: () => newSite() }, ic('plus'), '地図XMLから始める'),
-        h(
-          'label',
-          { class: 'btn', style: 'position:relative' },
-          ic('file'),
-          '現場ファイルを開く',
-          h('input', {
-            type: 'file',
-            accept: ios ? null : '.json',
-            multiple: true,
-            'aria-label': '現場ファイルを開く',
-            style: 'position:absolute;inset:0;opacity:0;cursor:pointer;width:100%',
-            onchange: e => {
-              const f = [...e.target.files];
-              if (f.length) importSites(f);
-            }
-          })
-        )
-      ),
+      h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => newSite() }, ic('plus'), '地図XMLから始める'), siteBtn()),
       h(
         'div',
         { class: 'row' },

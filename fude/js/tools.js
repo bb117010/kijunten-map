@@ -876,24 +876,34 @@ const delOver = o => {
     })
     .catch(() => toast('消せなかった'));
 };
+/** スマホ・タブレットか。ファイルの種類をしぼると、灰色になって選べないことがあるので、しぼらない */
+const touchy = /iP(hone|ad|od)|Android/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || ''));
+/** ファイルを選ぶ欄。読み終わる前に中身を消さないよう、空にするのは次に押したとき */
+const fileIn = (accept, label, fn, { id, many = true } = {}) =>
+  h('input', {
+    type: 'file',
+    id,
+    multiple: many,
+    accept: touchy ? null : accept,
+    'aria-label': label,
+    onclick: e => {
+      e.target.value = '';
+    },
+    onchange: e => {
+      const f = [...e.target.files];
+      if (f.length) fn(f);
+    }
+  });
 const fileZone = (id, accept, t, sub, fn) =>
+  h('div', { class: 'zone' }, h('span', { class: 'btn' }, ic('file'), t), h('p', { class: 'note' }, sub), fileIn(accept, t, fn, { id }));
+/** 「現場ファイルを開く」のボタン。スマホでは、1回押すだけで選べるように1つずつ */
+const siteBtn = (cls = 'btn') =>
   h(
-    'div',
-    { class: 'zone' },
-    h('span', { class: 'btn' }, ic('file'), t),
-    h('p', { class: 'note' }, sub),
-    h('input', {
-      type: 'file',
-      id,
-      multiple: true,
-      accept: /iP(hone|ad|od)|Macintosh.*Mobile/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && phone.matches) ? null : accept,
-      'aria-label': t,
-      onchange: e => {
-        const f = [...e.target.files];
-        e.target.value = '';
-        if (f.length) fn(f);
-      }
-    })
+    'label',
+    { class: cls + ' pick' },
+    ic('file'),
+    '現場ファイルを開く',
+    fileIn('.json,.zip', '現場ファイルを開く', f => importSites(f), { many: !touchy })
   );
 PANEL.over = s => {
   const tg = (k, n) =>
@@ -1368,6 +1378,7 @@ const exportSites = async ids => {
   return JSON.stringify({ app: 'fudemap', v: 1, at: new Date().toISOString(), sites });
 };
 const importSites = async files => {
+  toast('現場ファイルを読み込み中…', 60000);
   let last = null,
     n = 0,
     up = 0;
@@ -1375,13 +1386,38 @@ const importSites = async files => {
   const okId = k => /^[A-Za-z0-9_\-.~:@+]{1,80}$/.test(k);
   try {
     for (const f of files) {
-      let j;
-      try {
-        j = JSON.parse(await f.text());
-      } catch {
-        throw new Error(`${f.name} は読めない形`);
+      const u8 = new Uint8Array(await f.arrayBuffer()),
+        no = `${f.name} は現場ファイルではない。「現場ファイル_…」という名前の .json を選んで`;
+      let L = [u8];
+      if (!u8.length) throw new Error(`${f.name} は中身が空。保存し直してから選んで`);
+      if (u8[0] === 0x50 && u8[1] === 0x4b) {
+        const names = [];
+        L = Object.values(
+          fflate.unzipSync(u8, {
+            filter: e => {
+              names.push(e.name);
+              return /\.json$/i.test(e.name) && e.originalSize < 8e7;
+            }
+          })
+        );
+        if (!L.length && names.some(n => /\.xml$/i.test(n))) {
+          $('#toast').classList.remove('on');
+          return newSite(files);
+        }
+      } // zipで固めた現場ファイルもOK。地図XMLなら「現場を足す」へ
+      let j = null;
+      for (const b of L) {
+        try {
+          const q = JSON.parse(new TextDecoder().decode(b));
+          if (q?.app === 'fudemap' && Array.isArray(q.sites)) {
+            j = q;
+            break;
+          }
+        } catch {
+          /* つぎを見る */
+        }
       }
-      if (j?.app !== 'fudemap' || !Array.isArray(j.sites)) throw new Error(`${f.name} は筆マップの現場ファイルではない`);
+      if (!j) throw new Error(no);
       for (const q of j.sites) {
         if (!q?.geom || !Array.isArray(q.geom.lots) || !q.geom.target) continue;
         const id = okId(q.id || '') && !BUILT.some(b => b[0] === q.id) ? q.id : 'u' + Date.now().toString(36) + n,
@@ -1422,7 +1458,9 @@ const importSites = async files => {
     await openSite(last);
     toast(`${n}か所の現場を読み込んだ${up ? `（うち${up}か所は上書き）` : ''}`);
   } catch (e) {
-    dlg('読み込めなかった', [h('p', {}, e.message)]);
+    console.warn(e);
+    toast('読み込めなかった');
+    dlg('読み込めなかった', [h('p', {}, e.message), h('div', { class: 'row' }, siteBtn('btn go'))]);
   }
 };
 const DO = {

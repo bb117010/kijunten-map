@@ -540,6 +540,14 @@ const saveOf = (id, p) => {
   saveSite = p => saveOf(A.sid, p);
 
 /* ---------- パネル ---------- */
+/** 見本を開いているあいだ、いつも上に出しておく */
+const sampleBar = () =>
+  h(
+    'div',
+    { class: 'smp' },
+    h('b', {}, '見本を見ているところ'),
+    h('div', { class: 'row' }, siteBtn('btn sm'), h('button', { class: 'btn sm', onclick: () => dropSite('sample') }, ic('trash'), '見本を消す'))
+  );
 const PANEL = {};
 const render = () => {
   const s = A.site;
@@ -555,7 +563,7 @@ const render = () => {
   });
   const p = $('#p-' + A.tab),
     y = $('#body').scrollTop;
-  p.replaceChildren(...PANEL[A.tab](s).filter(Boolean));
+  p.replaceChildren(...(A.sid === 'sample' ? [sampleBar()] : []), ...PANEL[A.tab](s).filter(Boolean));
   $('#body').scrollTop = y;
   map.mode = A.tab === 'meet' ? 'tachi' : A.color;
   legend();
