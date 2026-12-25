@@ -11,6 +11,28 @@
 3. 現場の地番・所有者・登記情報は貼らない。例は「中央1丁目2-3」のような架空のものにする
 4. GitHubで直して1〜2分後に開き直す。おかしくなったら、Historyから前の版にもどす
 
+大きいのは `tools.js`・`pdf.js`・`live.js`（50KB前後）。この3つは、直したい関数のまわりだけを切り取って貼る。
+
+## よく変えそうな所
+
+| 変えたいこと | 場所 |
+|---|---|
+| お願い文の文・持ち物 | アプリの画面で直せば次からも残る。はじめの形ごと変えるなら `js/letters.js` のいちばん上の `LET` と `LDEF` |
+| 使い方の文 | `js/help.js` のいちばん上の `HELP` |
+| 地目の選択肢 | `js/app.js` の `const CHI` |
+| 公差のはじめの区分（甲二） | `js/app.js`・`js/site.js` の `'甲二'` |
+| PDFの紙面 | `js/pdf.js` の `pageMap`（隣接図）・`pagePhoto`（写真）・`pageCalc`（求積表）・`pageList`（面積表） |
+| 色 | `css/app.css` の上のほうの `:root` |
+
+年ではなく年度（4月はじまり）で分けたいときは、`js/app.js` の `yearOf` をこう変える。
+
+```js
+const yearOf = id => {
+  const d = new Date(madeOf(id) || Date.now());
+  return A.sites.get(id)?.year || d.getFullYear() - (d.getMonth() < 3 ? 1 : 0);
+};
+```
+
 ## ファイルの役目
 
 | ファイル | 役目 |
