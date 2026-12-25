@@ -558,7 +558,13 @@ const sampleBar = () =>
     'div',
     { class: 'smp' },
     h('b', {}, '見本を見ているところ'),
-    h('div', { class: 'row' }, siteBtn('btn sm'), h('button', { class: 'btn sm', onclick: () => dropSite('sample') }, ic('trash'), '見本を消す'))
+    h(
+      'div',
+      { class: 'row' },
+      siteBtn('btn sm'),
+      LIVE ? h('button', { class: 'btn sm', onclick: () => pasteSites() }, ic('copy'), 'コピーを貼りつける') : null,
+      h('button', { class: 'btn sm', onclick: () => dropSite('sample') }, ic('trash'), '見本を消す')
+    )
   );
 const PANEL = {};
 const render = () => {

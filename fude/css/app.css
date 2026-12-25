@@ -1231,7 +1231,8 @@ body:has(#list:not([hidden])) #toast {
   padding: 10px 13px 12px;
 }
 .smp .btn {
-  flex: 1;
+  flex: 1 1 auto;
+  padding: 0 9px;
   white-space: nowrap;
 }
 /* まとめて入れる・公差 */
