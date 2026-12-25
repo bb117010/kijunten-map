@@ -1336,7 +1336,7 @@ const run = async (b, fn) => {
   }
 };
 /* ================= 現場ファイル（ほかの端末や、GitHubに置いた版に移す） ================= */
-const SET = ['target', 'adj', 'near', 'T', 'geo', 'zone', 'c', 'rough', 'year', 'name'],
+const SET = ['target', 'adj', 'near', 'T', 'geo', 'zone', 'c', 'rough', 'year', 'name', 'tol'],
   allIds = siteIds;
 const exportSites = async ids => {
   const sites = [];
@@ -1900,6 +1900,7 @@ const newSite = async files => {
     const f = [...e.dataTransfer.files];
     if (!f.length) return;
     if ($('#dlg').open && $('#ns-f')) newSite(f);
+    else if (A.site && (($('#dlg').open && $('#bk-f')) || f.every(q => /\.(pdf|xlsx)$/i.test(q.name)))) bulkDlg(f);
     else addOver(f);
   });
 }

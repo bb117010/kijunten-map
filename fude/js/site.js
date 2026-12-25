@@ -95,6 +95,20 @@ const Site = {};
     const m = G.contact(t.raw, l.raw);
     return m > 0.005 ? { m, t: m.toFixed(2) + ' m' } : G.polyDist(t.raw, l.raw) < 0.01 ? { m: 0, t: '角の点だけ' } : { m: 0, t: '接していない' };
   };
+  /** 申請地と接している線（地図の座標） */
+  Site.seam = (s, l) => {
+    const t = Site.target(s);
+    if (l === t || Site.far(s, l)) return [];
+    const g = [],
+      R = t.ring;
+    G.contact(t.raw, l.raw, 0.004, g);
+    return g.map(([i, u, v]) => {
+      const a = R[i],
+        b = R[(i + 1) % R.length],
+        f = k => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+      return [f(u), f(v)];
+    });
+  };
   /** 地図の座標（中心からのm） → 緯度経度 */
   Site.ll = (s, p) => (s.geo && s.zone ? G.xy2ll(p[1] + s.c[1], p[0] + s.c[0], s.zone) : null);
   Site.gurl = ll => `https://www.google.com/maps/search/?api=1&query=${ll[0].toFixed(6)},${ll[1].toFixed(6)}`;
@@ -292,8 +306,14 @@ const Site = {};
         '立会',
         '立会日',
         'メモ',
-        '今の地図の建物'
-      ].map(v => ({ v, s: 'h' }));
+        '今の地図の建物',
+        '所有者の住所',
+        '実測（㎡）',
+        '実測と登記の差（㎡）',
+        `公差 ${s.tol || '甲二'}（±㎡）`,
+        '判定'
+      ].map(v => ({ v, s: 'h' })),
+      [ta, tb] = G.TOL[s.tol || '甲二'];
     a1.push(
       [{ v: `${s.city}${s.town} ${s.lot}　筆一覧`, s: 'title' }],
       [{ v: '面積は図上測量の座標から計算した値（小数2位未満切捨て）。登記簿の地積ではない。黄色の欄は手入力。', s: 'note' }],
@@ -304,7 +324,7 @@ const Site = {};
         q = role === 't' ? '1' : role === 'a' ? '2' : '',
         r = a1.length + 1,
         tc = role === 'a' ? Site.touch(s, l) : null,
-        tk = parseFloat(G.z2h(m.toki ?? '').replace(/,/g, '')),
+        [tk, js] = [m.toki, m.jis].map(v => parseFloat(G.z2h(v ?? '').replace(/,/g, ''))),
         A = G.floor2(l.area);
       a1.push([
         { v: no, s: 'int' + q },
@@ -320,7 +340,20 @@ const Site = {};
         { v: TACHI[m.tachi] || '', s: 'cin' },
         { v: [m.date, m.time].filter(Boolean).join(' '), s: 'cin' },
         { v: m.memo || '', s: 'textin' },
-        { v: Site.bldg(l), s: 'text' + q }
+        { v: Site.bldg(l), s: 'text' + q },
+        { v: m.addr || '', s: 'textin' },
+        { v: isNaN(js) ? '' : js, s: 'n2in' },
+        { v: isNaN(js) || isNaN(tk) ? '' : Math.round((js - tk) * 100) / 100, s: 'n2' + q, f: `IF(OR(P${r}="",H${r}=""),"",P${r}-H${r})` },
+        {
+          v: tk > 0 ? Math.floor(G.tol(s.tol || '甲二', tk) * 100) / 100 : '',
+          s: 'n2' + q,
+          f: `IF(H${r}="","",ROUNDDOWN((${ta}+${tb}*H${r}^0.25)*SQRT(H${r}),2))`
+        },
+        {
+          v: isNaN(js) || !(tk > 0) ? '' : Math.abs(js - tk) <= G.tol(s.tol || '甲二', tk) ? '公差の中' : '公差の外',
+          s: 'c' + q,
+          f: `IF(OR(P${r}="",H${r}=""),"",IF(ABS(Q${r})<=R${r},"公差の中","公差の外"))`
+        }
       ]);
     }
     const b = [
@@ -386,7 +419,8 @@ const Site = {};
       {
         name: '筆一覧',
         rows: a1,
-        cols: [7, 9, 20, 13, 26, 13, 11, 15, 11, 15, 10, 16, 28, 20],
+        cols: [7, 9, 20, 13, 26, 13, 11, 15, 11, 15, 10, 16, 28, 20, 40, 12, 17, 16, 11],
+        area: 14,
         head: 3,
         filter: a1.length,
         land: true,

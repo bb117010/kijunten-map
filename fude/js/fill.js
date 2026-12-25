@@ -53,16 +53,34 @@ const Fill = {};
 
   /* ================= 表（Excel・CSV・貼りつけ） ================= */
   const COL = [
-    ['num', /地番/],
-    ['chi', /地目/],
-    ['toki', /登記地積|公簿|^地積/],
-    ['addr', /住所/],
-    ['owner', /所有者|氏名|名義人|権利者/],
-    ['mo', /持分/],
-    ['memo', /メモ|備考/],
-    ['date', /立会日/],
-    ['tachi', /^立会$/]
-  ];
+      ['num', /地番/],
+      ['chi', /地目/],
+      ['toki', /登記地積|公簿|^地積/],
+      ['addr', /住所/],
+      ['owner', /所有者|氏名|名義人|権利者/],
+      ['mo', /持分/],
+      ['jis', /^実測(?!.*差)/],
+      ['memo', /メモ|備考/],
+      ['date', /立会日/],
+      ['tachi', /^立会$/]
+    ],
+    TA = { まだ: '', 依頼中: 'req', 日程決定: 'set', 済: 'done', 不要: 'na' };
+  /** 立会日の列： 2027-01-08 10:00 ・ 2027/1/8 ・ Excelの日付の数字 */
+  const when = v => {
+    const t = nz(v);
+    if (/^\d{5}(\.\d+)?$/.test(t)) {
+      const d = new Date(Math.round((+t - 25569) * 1440) * 60000).toISOString();
+      return { date: d.slice(0, 10), time: +t % 1 ? d.slice(11, 16) : '' };
+    }
+    const m = /(\d{4})\s*[-\/.年]\s*(\d{1,2})\s*[-\/.月]\s*(\d{1,2})/.exec(t),
+      c = /(\d{1,2})\s*[:時]\s*(\d{1,2})?/.exec(t.slice(m ? m.index + m[0].length : 0));
+    return m
+      ? {
+          date: `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`,
+          time: c ? `${c[1].padStart(2, '0')}:${(c[2] || '0').padStart(2, '0')}` : ''
+        }
+      : {};
+  };
   Fill.table = rows => {
     const R = rows.map(r => r.map(c => nz(c))).filter(r => r.some(Boolean)),
       hi = R.slice(0, 12).findIndex(r => r.some(c => /地番/.test(c)) && r.filter(Boolean).length > 1),
@@ -120,7 +138,9 @@ const Fill = {};
         toki: g(r, 'toki').replace(/[,㎡\s]|m2/g, ''),
         owner: own && mo ? `${own}（${mo}）` : own,
         addr: g(r, 'addr'),
-        memo: g(r, 'memo')
+        jis: g(r, 'jis').replace(/[,㎡\s]|m2/g, ''),
+        memo: g(r, 'memo'),
+        ...(TA[g(r, 'tachi')] !== undefined ? { tachi: TA[g(r, 'tachi')], ...when(g(r, 'date')) } : {})
       });
     }
     if (!out.length) throw new Error('地番のある行が見つからない');
@@ -508,9 +528,7 @@ const Fill = {};
     if (P.rest) o.warn.push('読み切れない行がある');
     if (P.length) {
       o.owner = P.map(p => (P.length > 1 && p.mo ? `${p.name}（${p.mo}）` : p.name)).join('、');
-      o.addr = P.map(p => p.addr)
-        .filter((v, i, a) => v && a.indexOf(v) === i)
-        .join('／');
+      o.addr = new Set(P.map(p => p.addr)).size === 1 ? P[0].addr : P.map(p => p.addr || '（住所なし）').join('／');
     } else o.warn.push('所有者を読み取れなかった');
     if (!o.num) o.warn.push('地番を読み取れなかった');
     if (kind === 'all' && !o.chi) o.warn.push('地目を読み取れなかった');

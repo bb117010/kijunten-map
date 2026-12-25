@@ -27,6 +27,7 @@
 | `js/tools.js` | 測る・位置合わせ・重ねるタブ・出力タブ・現場ファイル・現場を足す |
 | `js/list.js` | 現場の一覧（年ごと） |
 | `js/fill.js` | 登記情報のPDF・Excel・表から、地目・地積・所有者・住所を読む |
+| `js/bulk.js` | 「まとめて入れる」の画面（読んだ内容を確かめて、筆に書き込む） |
 | `js/fit.js` | 任意座標の図面を、道路の線に自動で合わせる |
 | `js/live.js` | 国土地理院の地図・写真・線の地図、街区基準点、現在地、オフライン、はじめの画面 |
 | `js/worker.js` | 裏で動く係（大きいXMLを読んでも画面が固まらない） |
@@ -38,8 +39,8 @@
 
 保存は鍵と値。鍵は次のとおり。
 
-- `sites/（現場ID）` … `title`, `geom`（筆の図形。gzip+base64。`Store.unzip`で開く）, `made`, `name`, `year`, `target`, `adj`, `near`, `T`, `geo`, `zone`, `c`, `rough`
-- `sites/（現場ID）/lots/（筆ID）` … `chimoku`, `toki`（登記地積）, `owner`, `addr`（住所）, `memo`, `tachi`（''まだ / req依頼中 / set日程決定 / done済 / na不要）, `date`, `time`
+- `sites/（現場ID）` … `title`, `geom`（筆の図形。gzip+base64。`Store.unzip`で開く）, `made`, `name`, `year`, `target`, `adj`, `near`, `T`, `geo`, `zone`, `c`, `rough`, `tol`（公差の精度区分）
+- `sites/（現場ID）/lots/（筆ID）` … `chimoku`, `toki`（登記地積）, `owner`, `addr`（住所）, `jis`（実測）, `memo`, `tachi`（''まだ / req依頼中 / set日程決定 / done済 / na不要）, `date`, `time`
 - `sites/（現場ID）/over/（重ねるデータID）` … 重ねた図
 - `app/settings` … `office`, `author` など
 

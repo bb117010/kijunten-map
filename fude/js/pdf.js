@@ -1,4 +1,4 @@
-/* PDFの紙面（A3横・mm単位、左上が原点）。
+/* PDFの紙面（ふつうはA3横・mm単位、左上が原点。お願い文などはA4縦）。
    同じ紙面を PDF と 画面（プレビュー）の両方に描けるように、描く道具（Painter）を差しかえる。 */
 const Pdf = {};
 (() => {
@@ -25,10 +25,11 @@ const Pdf = {};
       this.im = new Map();
       this.bad = new Set();
     }
-    page() {
+    page(w = PW, h = PH) {
       const L = this.L;
       this.flush();
-      this.pg = this.doc.addPage([PW * MM, PH * MM]);
+      this.H = h;
+      this.pg = this.doc.addPage([w * MM, h * MM]);
       this.o = [];
       this.key = this.F.map(f => this.pg.node.newFontDictionary(f.name, f.ref));
       this.gs = new Map();
@@ -63,7 +64,7 @@ const Pdf = {};
       return this.gs.get(a);
     }
     P(x, y) {
-      return [x * MM, (PH - y) * MM];
+      return [x * MM, (this.H - y) * MM];
     }
     style(q) {
       const L = this.L,
@@ -194,12 +195,12 @@ const Pdf = {};
       this.make = make;
       this.wc = new Map();
     }
-    page() {
-      this.c = this.make();
-      const k = this.c.canvas.width / PW;
+    page(w = PW, h = PH) {
+      this.c = this.make(w, h);
+      const k = this.c.canvas.width / w;
       this.c.setTransform(k, 0, 0, k, 0, 0);
       this.c.fillStyle = '#fff';
-      this.c.fillRect(0, 0, PW, PH);
+      this.c.fillRect(0, 0, w, h);
     }
     flush() {}
     em(s, b) {
@@ -1580,33 +1581,72 @@ const Pdf = {};
     }
   };
   /** jobs=[{s, data, over}], pages=['map',…] → Uint8Array */
-  Pdf.make = async (jobs, pages, { set, ortho, prog } = {}) => {
+  /** 紙面を描く関数 draw(pp) から、PDFを作る */
+  Pdf.doc = async (title, draw, prog) => {
     prog?.('文字のデータを読み込み中');
     await Pdf.load();
-    if (Pdf.prep) {
-      prog?.('地図を読み込み中');
-      for (const j of jobs) await Pdf.prep(j.s);
-    }
     const doc = await PDFLib.PDFDocument.create();
     doc.registerFontkit(fontkit);
     const F = [await doc.embedFont(fontB[0], { subset: true }), await doc.embedFont(fontB[1], { subset: true })],
-      pp = new PdfPainter(doc, F),
-      miss = [];
-    doc.setTitle(jobs.length > 1 ? '面積付き隣接図' : jobs[0].s.title + ' 隣接図');
+      pp = new PdfPainter(doc, F);
+    doc.setTitle(title);
     doc.setProducer('筆マップ');
     doc.setCreator('筆マップ');
-    const total = jobs.length * pages.length;
-    let k = 0;
-    for (const j of jobs)
-      for (const p of pages) {
-        prog?.(`${++k} / ${total} ページ目を作成中`);
-        await new Promise(r => setTimeout(r));
-        if (!Pdf.can(j.s, p)) continue;
-        const m = await Pdf.PAGES[p][1](pp, j.s, { data: j.data, over: j.over, set, ortho: (id, V, px) => ortho(j.s, id, V, px) });
-        if (m?.length) miss.push(...m);
-      }
+    await draw(pp);
     pp.flush();
-    return { bytes: await doc.save(), miss, bad: [...pp.bad], pages: doc.getPageCount() };
+    return { bytes: await doc.save(), bad: [...pp.bad], pages: doc.getPageCount() };
+  };
+  Pdf.make = async (jobs, pages, { set, ortho, prog } = {}) => {
+    const miss = [],
+      total = jobs.length * pages.length;
+    let k = 0;
+    const r = await Pdf.doc(
+      jobs.length > 1 ? '面積付き隣接図' : jobs[0].s.title + ' 隣接図',
+      async pp => {
+        if (Pdf.prep) {
+          prog?.('地図を読み込み中');
+          for (const j of jobs) await Pdf.prep(j.s);
+        }
+        for (const j of jobs)
+          for (const p of pages) {
+            prog?.(`${++k} / ${total} ページ目を作成中`);
+            await new Promise(r => setTimeout(r));
+            if (!Pdf.can(j.s, p)) continue;
+            const m = await Pdf.PAGES[p][1](pp, j.s, { data: j.data, over: j.over, set, ortho: (id, V, px) => ortho(j.s, id, V, px) });
+            if (m?.length) miss.push(...m);
+          }
+      },
+      prog
+    );
+    return { ...r, miss };
+  };
+  /** ほかのファイル（お願い文など）でも使う部品 */
+  Pdf.kit = {
+    INK,
+    NAVY,
+    OR,
+    ORF,
+    BL,
+    BLF,
+    GR,
+    PT,
+    view,
+    vis,
+    basemap,
+    lotFills,
+    labels,
+    lots,
+    north,
+    scalebar,
+    frame,
+    table,
+    qr,
+    chip,
+    rr,
+    SRC,
+    POS,
+    hasMap,
+    script
   };
   Pdf.preview = async (ctxOf, j, page, { set, ortho } = {}) => {
     await script('lib/qrcode.js');

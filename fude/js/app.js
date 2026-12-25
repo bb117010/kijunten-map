@@ -375,7 +375,7 @@ const rawSite = async id => {
 };
 const buildSite = (j, id) => {
   const o = A.sites.get(id) || {};
-  const k = { ...j, id };
+  const k = { ...j, id, tol: o.tol };
   if (o.target) Object.assign(k, { target: o.target, adj: o.adj || [], near: o.near || [] });
   else if (o.adj) k.adj = o.adj;
   if (o.T) {
@@ -759,9 +759,61 @@ PANEL.lot = s => {
     },
     ll = Site.ll(s, Site.center(l)),
     tc = r === 'a' ? Site.touch(s, l) : null,
-    tk = toN(d.toki),
     A2 = G.floor2(l.area);
-  const diff = h('span', {}, tk === null ? '' : `差 ${A2 - tk >= 0 ? '+' : '−'}${G.fmt(Math.abs(A2 - tk))}㎡`);
+  const tol = h('p', { class: 'note tol' }),
+    judge = () => {
+      const e = D(i),
+        t = toN(e.toki),
+        m = toN(e.jis),
+        k = A.sites.get(A.sid)?.tol || '甲二';
+      tol.hidden = t === null || t <= 0;
+      if (tol.hidden) return;
+      const T = G.tol(k, t),
+        one = (n, v) => {
+          const x = Math.round((v - t) * 100) / 100,
+            ok = Math.abs(x) <= T;
+          return [`${n} ${x >= 0 ? '+' : '−'}${G.fmt(Math.abs(x))}㎡ `, h('b', { class: ok ? 'in' : 'over' }, ok ? '公差の中' : '公差の外')];
+        };
+      tol.replaceChildren(
+        `登記との差： `,
+        ...one('図面', A2),
+        ...(m === null ? [] : ['　', ...one('実測', m)]),
+        h('br'),
+        '公差 ±' + G.fmt(Math.floor(T * 100) / 100) + '㎡（',
+        h(
+          'select',
+          {
+            'aria-label': '精度区分',
+            disabled: !A.ready,
+            onchange: q => {
+              saveSite({ tol: (s.tol = q.target.value) });
+              judge();
+            }
+          },
+          Object.keys(G.TOL).map(q => h('option', { value: q, selected: q === k }, q))
+        ),
+        '）'
+      );
+    };
+  judge();
+  const num = (id, k, n) =>
+    h(
+      'label',
+      { class: 'f' },
+      n,
+      h('input', {
+        id,
+        inputmode: 'decimal',
+        autocomplete: 'off',
+        disabled: !A.ready,
+        value: d[k] || '',
+        oninput: e => {
+          edit(i, { [k]: e.target.value });
+          judge();
+        },
+        onchange: () => flush(i)
+      })
+    );
   return [
     h(
       'div',
@@ -795,26 +847,23 @@ PANEL.lot = s => {
       'div',
       { class: 'grid2' },
       h('label', { class: 'f' }, '地目', chiSel(i, 'f-chi')),
-      h(
-        'label',
-        { class: 'f' },
-        h('span', { style: 'display:flex;justify-content:space-between' }, '登記地積（㎡）', diff),
-        h('input', {
-          id: 'f-toki',
-          inputmode: 'decimal',
-          autocomplete: 'off',
-          disabled: !A.ready,
-          value: d.toki || '',
-          oninput: e => {
-            edit(i, { toki: e.target.value });
-            const v = toN(e.target.value);
-            diff.textContent = v === null ? '' : `差 ${A2 - v >= 0 ? '+' : '−'}${G.fmt(Math.abs(A2 - v))}㎡`;
-          },
-          onchange: () => flush(i)
-        })
-      )
+      h('div', { class: 'grid2', style: 'gap:8px' }, num('f-toki', 'toki', '登記地積 ㎡'), num('f-jis', 'jis', '実測 ㎡'))
     ),
+    tol,
     h('label', { class: 'f' }, '所有者', own(i, 'f-own')),
+    h(
+      'label',
+      { class: 'f' },
+      '所有者の住所',
+      h('input', {
+        id: 'f-addr',
+        autocomplete: 'off',
+        disabled: !A.ready,
+        value: d.addr || '',
+        oninput: e => edit(i, { addr: e.target.value }),
+        onchange: () => flush(i)
+      })
+    ),
     r === 'a'
       ? h(
           'div',
@@ -1030,6 +1079,16 @@ PANEL.list = s => {
       h('span', {}, `周辺 ${o.length}筆（㎡）`, h('b', {}, sum(o)))
     ),
     lock(),
+    h(
+      'div',
+      { class: 'row' },
+      h(
+        'button',
+        { id: 'bBulk', class: 'btn', style: 'flex:1', disabled: !A.ready, onclick: () => bulkDlg() },
+        ic('file'),
+        '登記情報のPDF・Excelからまとめて入れる'
+      )
+    ),
     h(
       'div',
       { class: 'cards' },

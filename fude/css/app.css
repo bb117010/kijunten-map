@@ -1070,6 +1070,64 @@ tr[aria-selected='true'] td {
   height: 100%;
 }
 
+/* まとめて入れる・公差 */
+.bk.off > :not(header) {
+  opacity: 0.5;
+}
+.bk .chk {
+  gap: 11px;
+}
+.raw {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 13px/1.6 inherit;
+  font-family: inherit;
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 8px 0 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+summary {
+  cursor: pointer;
+  font-size: 14.5px;
+  color: var(--bl);
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+}
+summary::before {
+  content: '▸';
+  margin-right: 6px;
+}
+[open] > summary::before {
+  content: '▾';
+}
+.bkgo {
+  position: sticky;
+  bottom: 0;
+  background: var(--card);
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--line);
+}
+.bkgo .btn {
+  flex: 1;
+}
+.tol select {
+  width: auto;
+  min-height: 32px;
+  padding: 2px 6px;
+  font-size: 14px;
+  display: inline-block;
+}
+.tol b.in {
+  color: var(--ok);
+}
+.tol b.over {
+  color: var(--or);
+}
+
 /* 重ねる・出力 */
 .zone {
   border: 2px dashed var(--line);

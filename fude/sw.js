@@ -27,6 +27,7 @@ const CORE = [
   'js/tools.js',
   'js/list.js',
   'js/fill.js',
+  'js/bulk.js',
   'js/fit.js',
   'js/live.js',
   'js/boot.js',

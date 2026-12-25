@@ -348,6 +348,8 @@ const W = {};
       files[`xl/worksheets/sheet${k + 1}.xml`] =
         H +
         `<worksheet xmlns="${NS}spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"${k ? '' : ' tabSelected="1"'}>${s.head ? `<pane ySplit="${hr}" topLeftCell="A${hr + 1}" activePane="bottomLeft" state="frozen"/>` : ''}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="20"/><cols>${s.cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData>${s.filter ? `<autoFilter ref="A${hr}:${COLN(w - 1)}${s.filter}"/>` : ''}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${s.land ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+      if (s.area)
+        dn.push(`<definedName name="_xlnm.Print_Area" localSheetId="${k}">'${X(names[k])}'!$A$1:$${COLN(s.area - 1)}$${s.rows.length}</definedName>`);
       if (s.filter)
         dn.push(
           `<definedName name="_xlnm._FilterDatabase" localSheetId="${k}" hidden="1">'${X(names[k])}'!$A$${hr}:$${COLN(w - 1)}$${s.filter}</definedName>`

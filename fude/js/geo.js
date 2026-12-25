@@ -236,7 +236,8 @@ const G = {};
     return { p: best, d: Math.max(bd, 0) };
   };
   /** 2つの面が線で接している長さ（同じ座標どうし） */
-  G.contact = (P, Q, tol = 0.004) => {
+  /** PとQが線で接している長さ。segs を渡すと、接している所を [Pの辺の番号, 始まりの割合, 終わりの割合] で入れる */
+  G.contact = (P, Q, tol = 0.004, segs = null) => {
     let sum = 0;
     for (let i = 0; i < P.length; i++) {
       const a = P[i],
@@ -261,6 +262,7 @@ const G = {};
       for (const [u, v] of iv) {
         if (v > e) {
           sum += v - Math.max(u, e);
+          segs?.push([i, Math.max(u, e) / L, v / L]);
           e = v;
         }
       }
@@ -358,6 +360,9 @@ const G = {};
   G.fmt = (v, d = 2) => v.toLocaleString('ja-JP', { minimumFractionDigits: d, maximumFractionDigits: d });
   G.m2 = v => G.fmt(G.floor2(v)); // 小数2位未満切捨て
   G.tsubo = v => G.fmt(G.floor2(v * 0.3025));
+  /** 地積の公差（国土調査法施行令 別表第四）。k=精度区分, F=地積㎡ */
+  G.TOL = { 甲一: [0.025, 0.003], 甲二: [0.05, 0.01], 甲三: [0.1, 0.02], 乙一: [0.1, 0.04], 乙二: [0.25, 0.07], 乙三: [0.5, 0.14] };
+  G.tol = (k, F) => (G.TOL[k][0] + G.TOL[k][1] * F ** 0.25) * Math.sqrt(F);
   G.z2h = s =>
     String(s)
       .replace(/[０-９Ａ-Ｚａ-ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
