@@ -522,7 +522,7 @@ const Sim = {};
     if (p.L && m.v.s > 1.6)
       p.L.forEach((l, i) => {
         const q = m.toPx([(l.h[0][0] + l.h[2][0]) / 2, (l.h[0][1] + l.h[2][1]) / 2]),
-          z = m.v.s > 4;
+          z = m.v.s > 5.6;
         m.text(c, String(i + 1), q[0], q[1] - (z ? 8 : 0), z ? 17 : 13, dk ? '#0b3c22' : '#0f5a32', 'rgba(255,255,255,.9)', true);
         if (z) m.text(c, `${Math.floor(l.a)}㎡`, q[0], q[1] + 9, 12, '#1d2733', 'rgba(255,255,255,.9)', false);
       });
