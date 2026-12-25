@@ -662,6 +662,7 @@ class MapView {
     const isPh = x => (this.cmp && x < cut ? ph2 : ph);
     if (this.show.grid) this.drawGrid(c, isPh);
     if (this.sim) Sim.draw(this, c);
+    if (this.show.north) this.obox.push(this.northBox());
     this.labels(c, ph, ph2, cut);
     if (this.show.north) this.drawNorth(c);
     if (this.show.grid) this.gridText(c, isPh);
@@ -881,7 +882,18 @@ class MapView {
               [r[0], r[1]]
             ]
           ].some(e => cross(a, b, e[0], e[1])),
-        mine = [];
+        mine = [],
+        own = Site.label(x0),
+        oq = this.toPx(own.p),
+        oF = Math.min(19, Math.max(14, 11 + S)),
+        ob = this.show.num && !this.sim?.L ? rb(oq[0], oq[1], this.tw10(G.short(x0.n), true) * oF + 4, oF * 1.15, 0) : null,
+        onNo = r => ob && r[0] < ob[2] && r[2] > ob[0] && r[1] < ob[3] && r[3] > ob[1],
+        spots = this.show.num
+          ? s.adj
+              .map(i => s.by.get(i))
+              .filter(Boolean)
+              .map(l => this.toPx(Site.label(l).p))
+          : [];
       Q.forEach((a, i) => {
         const to = q => {
             const d = [q[0] - a[0], q[1] - a[1]],
@@ -898,49 +910,52 @@ class MapView {
         const L = Math.hypot(...d);
         d = [d[0] / L, d[1] / L];
         if (G.inside(this.toM([a[0] + d[0] * 5, a[1] + d[1] * 5]), x0.ring)) d = [-d[0], -d[1]];
-        for (const [r, turn] of [
-          [5, [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]],
-          [14, [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]],
-          [23, [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6]],
-          [34, [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.6, -1.6]],
-          [46, [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.6, -1.6]],
-          [5, [Math.PI, 2.6, -2.6]]
-        ])
-          for (const dg of turn) {
-            const c0 = Math.cos(dg),
-              s0 = Math.sin(dg),
-              w = [d[0] * c0 - d[1] * s0, d[0] * s0 + d[1] * c0],
-              X = a[0] + w[0] * (r + ww / 2 + 1),
-              Y = a[1] + w[1] * (r + F / 2),
-              R0 = rb(X, Y, ww, F, 0);
-            if (
-              !free(R0) ||
-              dot.some((q, j) => j !== i && R0[0] < q[2] && R0[2] > q[0] && R0[1] < q[3] && R0[3] > q[1]) ||
-              lead.some(l => cut2(l[0], l[1], R0))
-            )
-              continue;
-            if (r > 5) {
-              const u = [Math.max(R0[0], Math.min(R0[2], a[0])), Math.max(R0[1], Math.min(R0[3], a[1]))],
-                v = [a[0] + w[0] * 4, a[1] + w[1] * 4];
+        for (const kind of [1, 0])
+          for (const [r, turn] of [
+            [5, [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]],
+            [14, [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]],
+            [23, [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6]],
+            [34, [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.6, -1.6]],
+            [46, [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.6, -1.6]],
+            [5, [Math.PI, 2.6, -2.6]]
+          ])
+            for (const dg of turn) {
+              const c0 = Math.cos(dg),
+                s0 = Math.sin(dg),
+                w = [d[0] * c0 - d[1] * s0, d[0] * s0 + d[1] * c0],
+                X = a[0] + w[0] * (r + ww / 2 + 1),
+                Y = a[1] + w[1] * (r + F / 2),
+                R0 = rb(X, Y, ww, F, 0);
               if (
-                mine.some(q => cut2(v, u, q)) ||
-                dot.some((q, j) => j !== i && G.dist(Q[j], a) > 11 && cut2(v, u, q)) ||
-                lead.some(l => cross(v, u, l[0], l[1]))
+                !free(R0) ||
+                onNo(R0) ||
+                (kind && spots.some(q => q[0] > R0[0] - 3 && q[0] < R0[2] + 3 && q[1] > R0[1] - 3 && q[1] < R0[3] + 3)) ||
+                dot.some((q, j) => j !== i && R0[0] < q[2] && R0[2] > q[0] && R0[1] < q[3] && R0[3] > q[1]) ||
+                lead.some(l => cut2(l[0], l[1], R0))
               )
                 continue;
-              lead.push([v, u]);
-              c.beginPath();
-              c.moveTo(...v);
-              c.lineTo(...u);
-              c.strokeStyle = isPh(X) ? '#fff' : P.aT;
-              c.lineWidth = 1;
-              c.stroke();
+              if (r > 5) {
+                const u = [Math.max(R0[0], Math.min(R0[2], a[0])), Math.max(R0[1], Math.min(R0[3], a[1]))],
+                  v = [a[0] + w[0] * 4, a[1] + w[1] * 4];
+                if (
+                  mine.some(q => cut2(v, u, q)) ||
+                  dot.some((q, j) => j !== i && G.dist(Q[j], a) > 11 && cut2(v, u, q)) ||
+                  lead.some(l => cross(v, u, l[0], l[1]))
+                )
+                  continue;
+                lead.push([v, u]);
+                c.beginPath();
+                c.moveTo(...v);
+                c.lineTo(...u);
+                c.strokeStyle = isPh(X) ? '#fff' : P.aT;
+                c.lineWidth = 1;
+                c.stroke();
+              }
+              box.push(R0);
+              mine.push(R0);
+              this.text(c, t, X, Y, F, isPh(X) ? '#fff' : P.aT, isPh(X) ? 'rgba(8,16,24,.88)' : P.halo, true, 0, 3.4);
+              return;
             }
-            box.push(R0);
-            mine.push(R0);
-            this.text(c, t, X, Y, F, isPh(X) ? '#fff' : P.aT, isPh(X) ? 'rgba(8,16,24,.88)' : P.halo, true, 0, 3.4);
-            return;
-          }
       });
     }
     // 地番
@@ -1251,18 +1266,23 @@ class MapView {
     }
   }
   /** 方位。形は「出力」で選んだもの（なしにしていても、ここでは出す） */
+  northBox() {
+    const x = this.inset.l + 27,
+      y = this.h - this.inset.b - (this.show.grid ? 72 : 54);
+    return [x - 20, y - 67, x + 20, y + 6];
+  }
   drawNorth(c) {
     const id = Pdf.NORTH[Pdf.fig.north] ? Pdf.fig.north : 'duo',
       d = this.dpr,
       k = 2,
-      x = this.inset.l + 27,
-      y = this.h - this.inset.b - (this.show.grid ? 72 : 54);
+      b = this.northBox(),
+      x = b[0] + 20,
+      y = b[1] + 67;
     this.px(c);
     c.fillStyle = 'rgba(255,255,255,.86)';
     c.beginPath();
     c.roundRect(x - 19, y - 33 * k, 38, 35.5 * k, 7);
     c.fill();
-    this.box.push([x - 21, y - 34 * k, x + 21, y + 3.5 * k]);
     const pp = (this.np ||= new Pdf.CanvasPainter());
     pp.c = c;
     c.save();
