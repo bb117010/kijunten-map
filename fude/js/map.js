@@ -23,7 +23,10 @@ const PAL = {
     wF: '#c9e4f8',
     kp: '#0a3d91',
     soft: '#5c6875',
-    raster: 0.9
+    raster: 0.9,
+    rdN: '#b3261e',
+    rdP: '#8a5a00',
+    rdC: '#3f4a56'
   },
   dark: {
     paper: '#131b23',
@@ -47,7 +50,10 @@ const PAL = {
     wF: '#1a3447',
     kp: '#9ec5ff',
     soft: '#93a1ae',
-    raster: 0.28
+    raster: 0.28,
+    rdN: '#ff9a8f',
+    rdP: '#f0c65a',
+    rdC: '#c5d0da'
   }
 };
 const TACHI_C = { '': '#c3cad1', req: '#f0b429', set: '#4f9be8', done: '#34a865', na: '#9aa3ac' };
@@ -97,7 +103,7 @@ class MapView {
       inset: { t: 0, r: 0, b: 0, l: 0 },
       base: 'map',
       cmp: null,
-      show: { num: true, names: false, kp: true, line: true, around: true },
+      show: { num: true, names: false, kp: true, line: true, around: true, road: true },
       sel: null,
       mode: 'kind',
       data: null,
@@ -157,6 +163,7 @@ class MapView {
     this.ms = [];
     this.al = null;
     this.tool = null;
+    this.sim = null;
     this.bp = null;
     this.lp = null;
     this.lpv = -1;
@@ -290,6 +297,7 @@ class MapView {
     });
   }
   tap(q) {
+    if (this.tool === 'road') return this.cb.roadTap?.(this.toM(q));
     if (this.tool === 'measure') this.cb.measure?.(this.snap(q) || { p: this.toM(q) });
     else if (this.tool === 'align') this.cb.alTap?.(q);
     else if (this.gps && this.cb.goal?.(this.snap(q, 14))) {
@@ -639,6 +647,7 @@ class MapView {
     } else inBase(this.base);
     for (const o of this.over) if (o.on !== false) this.drawOver(c, o);
     this.lines(c, ph, ph2, cut);
+    if (this.sim) Sim.draw(this, c);
     this.labels(c, ph, ph2, cut);
     if (this.cmp) this.drawCmp(c, cut);
     if (this.tool === 'measure') this.drawMeasure(c);
@@ -784,6 +793,91 @@ class MapView {
         names.push([q.n, p, f]);
       }
     this.box = box;
+    // 道路の路線名（道路の向きに合わせて。当たり判定は、文字にそって小さい四角を並べる）
+    if (this.show.road && S > 1.1)
+      for (const r of s.rd || []) {
+        const t = Site.roadText(r, S < 2.6);
+        if (!t) continue;
+        const p = this.toPx(r.q),
+          F = Math.min(13.5, Math.max(11, 9.5 + S * 0.5)),
+          W2 = this.tw10(t, true) * F,
+          an = (-r.ra * Math.PI) / 180,
+          n = Math.max(1, Math.ceil(W2 / (F * 1.5)));
+        if (p[0] < -W2 || p[0] > w + W2 || p[1] < -W2 || p[1] > h + W2) continue;
+        let B = null,
+          x = 0,
+          y = 0;
+        for (const d of [0, 14, -14, 28, -28, 44, -44, 62, -62, 82, -82]) {
+          x = p[0] + Math.cos(an) * d;
+          y = p[1] + Math.sin(an) * d;
+          B = Array.from({ length: n }, (_, i) => {
+            const u = ((i + 0.5) / n - 0.5) * W2;
+            return rb(x + Math.cos(an) * u, y + Math.sin(an) * u, W2 / n, F * 1.1, an);
+          });
+          if (B.every(free)) break;
+          B = null;
+        }
+        if (!B) continue;
+        const f = isPh(x);
+        box.push(...B);
+        this.text(
+          c,
+          t,
+          x,
+          y,
+          F,
+          f ? '#fff' : r.k === '国道' ? P.rdN : r.k === '県道' ? P.rdP : P.rdC,
+          f ? 'rgba(8,16,24,.88)' : P.halo,
+          true,
+          an,
+          f ? 3.6 : 3.4
+        );
+      }
+    // 申請地の、付け直した点名（K1、K2…）。筆の外側に大きめに。地番より先に場所を取る。外に置けないときは内側
+    const x0 = s.pn && S > 3.4 && s.by.get(s.target);
+    if (x0)
+      x0.ring.forEach((p, i) => {
+        const a = this.toPx(p),
+          u = this.toPx(x0.ring[(i - 1 + x0.ring.length) % x0.ring.length]),
+          v = this.toPx(x0.ring[(i + 1) % x0.ring.length]),
+          n = q => {
+            const d = [q[0] - a[0], q[1] - a[1]],
+              L = Math.hypot(...d) || 1;
+            return [d[0] / L, d[1] / L];
+          },
+          e = n(u),
+          g = n(v),
+          F = Math.min(14.5, 10 + S * 0.5),
+          t = x0.p[i] || '',
+          ww = this.tw10(t, true) * F;
+        let d = [-(e[0] + g[0]), -(e[1] + g[1])];
+        if (Math.hypot(...d) < 0.15) d = [-g[1], g[0]];
+        const L = Math.hypot(...d);
+        d = [d[0] / L, d[1] / L];
+        if (G.inside(this.toM([a[0] + d[0] * 5, a[1] + d[1] * 5]), x0.ring)) d = [-d[0], -d[1]];
+        for (const k of [0, 1, 2, 3])
+          for (const dg of k === 3 ? [Math.PI, 2.6, -2.6] : [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]) {
+            const c0 = Math.cos(dg),
+              s0 = Math.sin(dg),
+              w = [d[0] * c0 - d[1] * s0, d[0] * s0 + d[1] * c0],
+              r = 5 + (k % 3) * 9,
+              X = a[0] + w[0] * (r + ww / 2 + 1),
+              Y = a[1] + w[1] * (r + F / 2),
+              R0 = rb(X, Y, ww, F, 0);
+            if (!free(R0)) continue;
+            box.push(R0);
+            if (k % 3) {
+              c.beginPath();
+              c.moveTo(a[0] + w[0] * 4, a[1] + w[1] * 4);
+              c.lineTo(X, Y);
+              c.strokeStyle = isPh(X) ? '#fff' : P.aT;
+              c.lineWidth = 1;
+              c.stroke();
+            }
+            this.text(c, t, X, Y, F, isPh(X) ? '#fff' : P.aT, isPh(X) ? 'rgba(8,16,24,.88)' : P.halo, true, 0, 3.4);
+            return;
+          }
+      });
     // 地番
     const L = s.list.filter(
         l => l.bb[2] > tr[0][0] && l.bb[0] < tr[1][0] && l.bb[3] > tr[0][1] && l.bb[1] < tr[1][1] && (this.show.around || this.near.has(l.i))
@@ -792,6 +886,7 @@ class MapView {
     L.sort((a, b) => rank(a) - rank(b) || b.area - a.area);
     if (this.show.num)
       for (const l of L) {
+        if (this.sim?.L && l.i === s.target) continue; // 試算の割り方を重ねているときは、申請地の番号は出さない
         const r = rank(l),
           big = r <= 1,
           t = G.short(l.n),
@@ -976,6 +1071,11 @@ class MapView {
     }
     if (this.show.names && S > 7) {
       const done = new Set();
+      if (x0)
+        for (const p of x0.ring) {
+          const a = this.toPx(p);
+          done.add(Math.round(a[0]) + ',' + Math.round(a[1]));
+        }
       for (const l of L)
         if (this.near.has(l.i))
           l.ring.forEach((p, i) => {

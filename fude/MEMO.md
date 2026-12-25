@@ -11,7 +11,7 @@
 3. 現場の地番・所有者・登記情報は貼らない。例は「中央1丁目2-3」のような架空のものにする
 4. GitHubで直して1〜2分後に開き直す。おかしくなったら、Historyから前の版にもどす
 
-大きいのは `tools.js`・`pdf.js`・`live.js`（50KB前後）。この3つは、直したい関数のまわりだけを切り取って貼る。
+大きいのは `tools.js`・`pdf.js`・`live.js`（50KB前後）。この3つと `sim.js` は、直したい関数のまわりだけを切り取って貼る。
 
 ## よく変えそうな所
 
@@ -21,6 +21,8 @@
 | 使い方の文 | `js/help.js` のいちばん上の `HELP` |
 | 地目の選択肢 | `js/app.js` の `const CHI` |
 | 公差のはじめの区分（甲二） | `js/app.js`・`js/site.js` の `'甲二'` |
+| 試算のはじめの数字（建ぺい率60・容積率200・1軒150㎡・1階55㎡） | `js/sim.js` の `Sim.DEF`。通路や道の幅は、すぐ下の `PW`・`RW`・`CL` |
+| 点名のはじめの付け方（左回りでK1から） | `js/app.js` の `pnBox` の `{ h: 'K', d: 1, n: 1 }` |
 | PDFの紙面 | `js/pdf.js` の `pageMap`（隣接図）・`pagePhoto`（写真）・`pageCalc`（求積表）・`pageList`（面積表） |
 | 色 | `css/app.css` の上のほうの `:root` |
 
@@ -47,7 +49,10 @@ const yearOf = id => {
 | `js/store.js` | `Store`：保存（この端末のIndexedDB `fude`） |
 | `js/app.js` | 画面の土台。`A`=いまの状態、`h()`=要素を作る、`PANEL.lot/list/meet`=筆・一覧・立会のタブ |
 | `js/tools.js` | 測る・位置合わせ・重ねるタブ・出力タブ・現場ファイル・現場を足す |
+| `js/roads.js` | 道路の路線名と、G空間情報センター・法務省へのリンク（`LNK`） |
 | `js/list.js` | 現場の一覧（年ごと） |
+| `js/cards.js` | 「ならべてPDF」（現場を1枚のA3にならべる） |
+| `js/sim.js` | 「試算」のタブ（土地の値段と、家が何軒建つか）。ふだんは出さない。`Sim.sides`=道に接している側、`Sim.run`=割り方、`Sim.draw`=地図に重ねる |
 | `js/fill.js` | 登記情報のPDF・Excel・表から、地目・地積・所有者・住所を読む |
 | `js/bulk.js` | 「まとめて入れる」の画面（読んだ内容を確かめて、筆に書き込む） |
 | `js/letters.js` | 立会のお願い文（A4）・日程表・カレンダー。文の初めの形は、いちばん上の `LET` と `LDEF` |
@@ -64,11 +69,14 @@ const yearOf = id => {
 
 保存は鍵と値。鍵は次のとおり。
 
-- `sites/（現場ID）` … `title`, `geom`（筆の図形。gzip+base64。`Store.unzip`で開く）, `made`, `name`, `year`, `target`, `adj`, `near`, `T`, `geo`, `zone`, `c`, `rough`, `tol`（公差の精度区分）
+- `sites/（現場ID）` … `title`, `geom`（筆の図形。gzip+base64。`Store.unzip`で開く）, `made`, `name`, `year`, `target`, `adj`, `near`, `T`, `geo`, `zone`, `c`, `rough`, `tol`（公差の精度区分）, `roads`（道路の路線名）, `rmap`（市の路線図のリンク）, `pn`（申請地の点名の付け方。`false`なら元のまま）, `sim`（試算の条件）
 - `sites/（現場ID）/lots/（筆ID）` … `chimoku`, `toki`（登記地積）, `owner`, `addr`（住所）, `jis`（実測）, `memo`, `tachi`（''まだ / req依頼中 / set日程決定 / done済 / na不要）, `date`, `time`
 - `sites/（現場ID）/over/（重ねるデータID）` … 重ねた図
 - `app/settings` … `office`, `author`, `tel`, `oaddr`, `letter`（お願い文の直した文）
 - `mod/（現場ID）` `bak/（現場ID）` … 最後に書きかえた時刻、最後に控えを取った時刻
+
+`roads` は `[{ i, x, y, a, k, n, w, s }]`（x・y は `[東, 北]` の座標、a は東から左回りの度、k 種別、n 路線名、w 幅員、s 出どころ）。
+`pn` は `{ h, d, n, i }`（h 頭の文字、d は 1 で左回り・-1 で右回り、n はじめの番号、i 始まりの点が元の並びの何番目か）。`Site.names` が、申請地の点の並びごとそろえる。
 
 筆を書きかえるときは `edit(筆ID, { 項目: 値 }, true)`。画面を描き直すのは `render()`、地図だけなら `map.redraw()`。
 

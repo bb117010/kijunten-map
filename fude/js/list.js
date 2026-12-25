@@ -116,6 +116,7 @@ const drawYears = () => {
               h('small', {}, `${ids.length}か所`)
             )
           ),
+          h('button', { class: 'btn sm', onclick: () => cardsDlg(all, y) }, 'ならべてPDF'),
           h(
             'button',
             {

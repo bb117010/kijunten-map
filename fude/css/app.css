@@ -185,6 +185,10 @@ p {
   align-items: center;
   gap: 5px;
   color: #ffd9b3;
+  position: sticky;
+  right: 0;
+  background: var(--bar);
+  box-shadow: -10px 0 10px -4px var(--bar);
 }
 #sites .add svg {
   width: 18px;
@@ -1745,5 +1749,136 @@ dialog.wide {
   }
   .segs button {
     font-size: 13.5px;
+  }
+}
+.card.rd .ft {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.card.rd .ft small {
+  flex: 1;
+  font-size: 13px;
+  color: var(--soft);
+  line-height: 1.45;
+}
+.card.rd .ed {
+  color: var(--bl);
+  font-size: 14px;
+  min-height: 36px;
+  padding: 0 4px;
+}
+.src a {
+  white-space: nowrap;
+}
+.pn {
+  display: grid;
+  gap: 9px;
+}
+.pt {
+  min-width: 34px;
+  min-height: 30px;
+  margin: -5px 0;
+  border: 1.5px solid var(--line);
+  border-radius: 7px;
+  background: var(--field);
+  font-variant-numeric: tabular-nums;
+}
+.pt[aria-pressed='true'] {
+  background: var(--on);
+  border-color: var(--on);
+  color: #fff;
+  font-weight: 700;
+}
+/* 試算（おまけ） */
+#tabs button[hidden] {
+  display: none;
+}
+.res {
+  display: grid;
+  gap: 1px;
+  background: var(--orbg);
+  color: var(--orink);
+  border-radius: 11px;
+  padding: 11px 14px 12px;
+}
+.res b {
+  font-size: 25px;
+  line-height: 1.25;
+}
+.res span {
+  font-size: 13.5px;
+}
+.sds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.sd {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 8px;
+  min-height: 64px;
+}
+.sd label.f {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.sd input {
+  min-height: 40px;
+}
+.plans {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+}
+.plans button {
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 6px 9px;
+  display: grid;
+  gap: 1px;
+  justify-items: center;
+  background: var(--field);
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.plans b {
+  font-size: 19px;
+}
+.plans small {
+  font-size: 13px;
+  color: var(--soft);
+}
+.plans button[aria-pressed='true'] {
+  border-color: var(--ok);
+  box-shadow: inset 0 0 0 1.5px var(--ok);
+}
+.tw {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  font-size: 14.5px;
+}
+.tw > * {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.tw b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  padding-left: 12px;
+}
+@media (max-width: 859px) {
+  #sites .add {
+    position: static;
+    box-shadow: none;
   }
 }

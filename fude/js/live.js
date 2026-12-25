@@ -163,7 +163,7 @@ const VT = { on: true, fails: 0, m: new Map(), Z: 16 };
   };
   /** Mapbox Vector Tile を読む → 種類ごとの線（0〜4096の座標） */
   VT.decode = b => {
-    const out = { bldg: [], shed: [], road: [], dash: [], water: [], wall: [], rail: [], text: [] },
+    const out = { bldg: [], shed: [], road: [], dash: [], water: [], wall: [], rail: [], text: [], cl: [] },
       td = new TextDecoder(),
       dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
     let p = 0;
@@ -243,8 +243,9 @@ const VT = { on: true, fails: 0, m: new Map(), Z: 16 };
             g1 = v;
           }
         });
-        const kind = RULE[name](at);
-        if (!kind || !g1) continue;
+        const kind = RULE[name](at),
+          cl = name === 'RdCL' && at.vt_rdctg;
+        if ((!kind && !cl) || !g1) continue;
         p = g0;
         let x = 0,
           y = 0,
@@ -264,6 +265,8 @@ const VT = { on: true, fails: 0, m: new Map(), Z: 16 };
             cur.push([x * f, y * f]);
           }
         }
+        if (cl) for (const r of rs) if (r.length > 1) out.cl.push({ p: r, g: at.vt_rdctg, w: at.vt_rnkwidth });
+        if (!kind) continue;
         if (kind === 'text') {
           if (rs[0]) out.text.push({ t: String(at.vt_text), p: rs[0][0], c: at.vt_code });
         } else if (type === 3) {
@@ -523,7 +526,60 @@ const VT = { on: true, fails: 0, m: new Map(), Z: 16 };
     }
   };
   /** 地図の線・建物を、現場の座標（中心からのm）で取り出す */
-  VT.lines = (s, L) => {
+  /** いちばん近い道路の中心線から、道路の種別を読む（国道・都道府県道・市区町村道等） */
+  VT.center = (s, p) => {
+    let b = null,
+      m = 12;
+    for (const t of VT.m.values()) {
+      if (t.st !== 'ok') continue;
+      const M = mat(t, s),
+        i = G.ap(G.inv(M), p);
+      if (i[0] < -200 || i[1] < -200 || i[0] > 4296 || i[1] > 4296) continue;
+      for (const c of t.L.cl) {
+        const q = c.p.map(e => G.ap(M, e));
+        for (let k = 1; k < q.length; k++) {
+          const [u, v] = [q[k - 1], q[k]],
+            d = [v[0] - u[0], v[1] - u[1]],
+            L = d[0] ** 2 + d[1] ** 2 || 1e-9,
+            e = Math.max(0, Math.min(1, ((p[0] - u[0]) * d[0] + (p[1] - u[1]) * d[1]) / L)),
+            z = Math.hypot(u[0] + d[0] * e - p[0], u[1] + d[1] * e - p[1]);
+          if (z < m) {
+            m = z;
+            b = c;
+          }
+        }
+      }
+    }
+    if (!b) return null;
+    const l = s.city?.slice(-1);
+    return {
+      k:
+        b.g === '国道'
+          ? '国道'
+          : b.g === '都道府県道'
+            ? '県道'
+            : b.g === '市区町村道等'
+              ? /市.+区$|市$/.test(s.city)
+                ? '市道'
+                : l === '町'
+                  ? '町道'
+                  : l === '村'
+                    ? '村道'
+                    : ''
+              : '',
+      w: b.w
+    };
+  };
+  VT.lines = (s, L, only) => {
+    if (only) {
+      const o = [];
+      for (const t of L) {
+        const m = mat(t, s);
+        if (Math.abs(m[4]) > 2000 || Math.abs(m[5]) > 2000) continue;
+        for (const r of t.L.road) o.push(r.map(p => G.ap(m, p)));
+      }
+      return o;
+    }
     const lines = [],
       blds = [];
     for (const t of L) {
@@ -1468,6 +1524,14 @@ const welcome = () => {
         { class: 'row' },
         h('button', { class: 'btn sm', onclick: openSample }, '見本の現場を見る'),
         h('button', { class: 'btn sm', onclick: helpDlg }, '使い方')
+      ),
+      h(
+        'p',
+        { class: 'note' },
+        '地図XMLは、',
+        lk(LNK.xml(''), 'G空間情報センター'),
+        'から市区町村ごとに無料で取れる（ログインがいる）。落としたzipは、開かずにそのまま入れればいい。',
+        lk(LNK.moj, '法務省の説明')
       ),
       h('p', { class: 'note' }, '入れたデータは、この端末の中だけに保存する。どこにも送らない（地図の画像だけ国土地理院から読み込む）。'),
       ios && !app

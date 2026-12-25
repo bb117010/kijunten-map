@@ -1059,7 +1059,8 @@ PANEL.over = s => {
       tg('names', '点番号'),
       s.kpl.length ? tg('kp', '基準点') : null,
       s.base ? tg('line', '道路・建物の線') : null,
-      tg('around', 'まわりの筆')
+      tg('around', 'まわりの筆'),
+      s.rd.length ? tg('road', '道路の路線名') : null
     ),
     h('h3', {}, '筆の塗り分け'),
     h(
@@ -1350,8 +1351,10 @@ const run = async (b, fn) => {
   }
 };
 /* ================= 現場ファイル（ほかの端末や、GitHubに置いた版に移す） ================= */
-const SET = ['target', 'adj', 'near', 'T', 'geo', 'zone', 'c', 'rough', 'year', 'name', 'tol'],
+const SET = ['target', 'adj', 'near', 'T', 'geo', 'zone', 'c', 'rough', 'year', 'name', 'tol', 'roads', 'rmap', 'pn', 'sim'],
   allIds = siteIds;
+/** もうある現場に上書きするとき、ファイルに入っていなければ、この端末で決めたものを残す */
+const KEEP = ['year', 'name', 'tol', 'roads', 'rmap', 'pn', 'sim'];
 const exportSites = async ids => {
   const sites = [];
   for (const i of ids) {
@@ -1432,7 +1435,8 @@ const importSites = async files => {
             z = Store.zip(g);
           }
         }
-        const set = Object.fromEntries(SET.map(k => [k, q.set?.[k] ?? null])),
+        const had = A.sites.get(id),
+          set = Object.fromEntries(SET.map(k => [k, q.set?.[k] ?? (had?.geom && KEEP.includes(k) ? had[k] : null) ?? null])),
           d = { title: String(q.title || g.title || '現場'), geom: z, made: q.made || new Date().toISOString(), ...set };
         if (A.sites.get(id)?.geom) up++;
         putLocal(id, d);
@@ -1719,6 +1723,9 @@ PANEL.out = s => {
       line('今の地図の画像', '左に見えている地図をそのままPNGに'.replace('左に', phone.matches ? '上に' : '右に'), 'png')
     ),
     h('p', { class: 'note' }, '面積・辺長は、図上測量の座標から計算した値。登記簿の地積や実測値ではない。'),
+    A.sid === 'sample' ? null : srcLinks(s),
+    h('h3', {}, 'おまけ'),
+    simChk(),
     !BUILT.some(b => b[0] === A.sid)
       ? h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => delSite() }, ic('trash'), 'この現場を消す'))
       : null
@@ -1819,15 +1826,36 @@ const newSite = async files => {
         h(
           'button',
           { onclick: () => make(x) },
-          h('b', {}, `${x.o}${G.z2h(x.c)}${x.k} ${x.n}`),
-          h('span', {}, G.m2(x.a) + ' ㎡'),
-          h('small', {}, `${x.city}・${x.cs}${x.s ? '・図面 ' + x.s.trim() : ''}`)
+          h('b', {}, `${G.z2h(x.o)}${G.z2h(x.c)}${x.k} ${x.n}`),
+          h('span', {}, x.a === undefined ? '' : G.m2(x.a) + ' ㎡'),
+          h(
+            'small',
+            {},
+            x.b === undefined
+              ? `${x.city}・${x.cs}${x.s ? '・図面 ' + x.s.trim() : ''}${x.u ? `・筆界未定（${x.u.length}筆）` : ''}`
+              : `${x.file}${x.s ? '・' + x.s : ''}`
+          )
         )
       )
     );
   };
+  let busy = false;
   const make = async x => {
+    if (busy) return;
+    busy = true;
     try {
+      if (x.b !== undefined) {
+        const p = $('#nsP'),
+          say = t => v => {
+            p.textContent = t;
+            bar.style.width = v * 100 + '%';
+          };
+        pr.hidden = false;
+        say('その地図を開いている')(0.2);
+        const o = await call('open', { b: x.b, i: x.i }, say('その地図を開いている'));
+        await call('around', { ...o, rad }, say('まわりの地図をたしかめている'));
+        x = { ...x, ...o };
+      }
       const j = await call('extract', { f: x.f, id: x.id, rad });
       j.geod = j.geod || '';
       let geom = Store.zip(j);
@@ -1851,14 +1879,26 @@ const newSite = async files => {
     } catch (e) {
       cnt.textContent = e.message;
     }
+    busy = false;
+    pr.hidden = true;
   };
   const list = r => {
-    found.hidden = !r.files.length;
+    const big = r.big || [];
+    found.hidden = !r.files.length && !big.length;
     st.replaceChildren(
+      ...big.map(b =>
+        h(
+          'p',
+          { class: 'note' },
+          h('b', {}, b.name),
+          `　${b.town.match(/^.*?(?:市.+?区|[市区]|郡.+?[町村]|[町村])/)?.[0] || ''}の地図 ${b.maps}枚・${G.fmt(b.lots, 0)}筆${/^\d{6}/.test(b.at) ? `（${b.at.slice(0, 4)}年${+b.at.slice(4, 6)}月の時点）` : ''}`
+        )
+      ),
       ...r.files.map(f => h('p', { class: 'note' }, h('b', {}, f.name), `　${f.city} ${f.map}・${f.cs}・${G.fmt(f.lots, 0)}筆`)),
       ...r.bad.map(b => h('p', { class: 'note' }, `${b} には地図XMLが入っていない`))
     );
-    if (r.files.length) {
+    if (!found.hidden) {
+      guide.open = false;
       q.focus();
       find();
     }
@@ -1898,23 +1938,25 @@ const newSite = async files => {
       )
     )
   );
+  const guide = xmlGuide(!files && !wk);
   dlg('現場を足す', [
     h('p', {}, '法務省の地図XMLから、申請地と隣接・まわりの筆を取り出して、新しい現場を作る。'),
     fileZone(
       'ns-f',
       '.zip,.xml,.json',
       '地図XMLを選ぶ',
-      '「市区町村コード-番号.zip」のような名前のファイル。zipのままでOK、いくつかまとめてでもOK。書き出した「現場ファイル」もここから',
+      '市区町村まるごとのzipでも、番号ごとのzipでも、開かずにそのままでOK。いくつかまとめてでもいい。書き出した「現場ファイル」もここから',
       load
     ),
     pr,
     st,
-    found
+    found,
+    guide
   ]);
   if (files) load(files);
   else if (wk)
     call('xml', { files: [] }).then(r => {
-      if (r.files.length) list(r);
+      if (r.files.length || r.big?.length) list(r);
     });
 };
 

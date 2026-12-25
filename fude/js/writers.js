@@ -112,6 +112,7 @@ const W = {};
       st('a', 'fff5a742', 2.5, '4df5a742', 'ffffffff', 0.9),
       st('o', 'ccffffff', 1.2, '00ffffff', 'ffe8e8e8', 0.7),
       st('r', '99d0d0d0', 1, '26d0d0d0', 'ffcfcfcf', 0.6),
+      st('w', 'ffffffff', 1, '00ffffff', 'ff7fe0ff', 0.8),
       '<Style id="k"><IconStyle><color>ff4de1ff</color><scale>0.7</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/triangle.png</href></Icon></IconStyle><LabelStyle><scale>0.6</scale></LabelStyle></Style>'
     ];
     for (const s of sites) {
@@ -145,6 +146,14 @@ const W = {};
         for (const k of s.kp)
           o.push(
             `<Placemark><name>${X(k.n)}</name><styleUrl>#k</styleUrl><Point><coordinates>${k.ll[1].toFixed(8)},${k.ll[0].toFixed(8)},0</coordinates></Point></Placemark>`
+          );
+        o.push('</Folder>');
+      }
+      if (s.rd?.length) {
+        o.push('<Folder>', '<name>道路の路線名</name>');
+        for (const k of s.rd)
+          o.push(
+            `<Placemark><name>${X(k.n)}</name><styleUrl>#w</styleUrl><Point><coordinates>${k.ll[1].toFixed(8)},${k.ll[0].toFixed(8)},0</coordinates></Point></Placemark>`
           );
         o.push('</Folder>');
       }

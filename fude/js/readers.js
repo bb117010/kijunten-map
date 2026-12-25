@@ -83,6 +83,12 @@ const R = {};
         case '筆':
           this.lot = { id: this.id(t), o: '', c: '', k: '', n: '', f: '' };
           break;
+        case '筆界未定構成筆':
+          if (this.lot) {
+            this.up = this.lot;
+            this.lot = { o: '', c: '', k: '', n: '' };
+          }
+          break; // 筆界未定地に入っている筆。中の地番で、もとの筆を上書きしない
         case '筆界点':
           this.mark = { t: 'h' };
           break;
@@ -151,6 +157,13 @@ const R = {};
         case '筆':
           this.lots.push(this.lot);
           this.lot = null;
+          break;
+        case '筆界未定構成筆':
+          if (this.up) {
+            (this.up.u ||= []).push(this.lot.n);
+            this.lot = this.up;
+            this.up = null;
+          }
           break;
         case '筆界点': {
           const q = this.pid.get(this.mark.f);
@@ -257,7 +270,7 @@ const R = {};
         l.nn ??= R.normAddr(l.n);
         let sc;
         if (num) {
-          if (l.nn === num) sc = 0;
+          if (l.nn === num || l.u?.some(u => R.normAddr(u) === num)) sc = 0;
           else if (l.nn.startsWith(num.endsWith('-') ? num : num + '-')) sc = 1;
           else if (l.nn.startsWith(num)) sc = 2;
           else continue;
@@ -274,6 +287,7 @@ const R = {};
           c: l.c,
           k: l.k,
           n: l.n,
+          u: l.u,
           s: l.s.join('・'),
           a: G.area(
             this.ringEN(l.R[0]),
@@ -316,6 +330,7 @@ const R = {};
           r: l.R[0].flatMap(v => [r3(this.X[v]), r3(this.Y[v])]),
           p: l.R[0].map(v => this.nm[v])
         };
+        if (l.u) o.u = l.u;
         if (l.R.length > 1) o.h = l.R.slice(1).map(h => h.flatMap(v => [r3(this.X[v]), r3(this.Y[v])]));
         rec.push(o);
       }

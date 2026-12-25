@@ -1,7 +1,8 @@
 /* ================= はじめる ================= */
 const start = async st => {
   st ||= {};
-  if (st.tab) A.tab = st.tab;
+  simTab();
+  if (st.tab && (st.tab !== 'sim' || simOn())) A.tab = st.tab;
   Object.assign(map.show, Store.pref('show') || {});
   map.base = Store.pref('base') || 'photo';
   siteTabs();
@@ -21,7 +22,7 @@ const start = async st => {
     S0.textContent = { wait: '接続中', ok: '保存ずみ', saving: '保存中', local: 'この端末に保存', ng: '保存できていない' }[k];
     S0.className = k;
   });
-  const key = d => JSON.stringify([d?.target, d?.adj, d?.near, d?.T, d?.c, d?.rough]);
+  const key = d => JSON.stringify([d?.target, d?.adj, d?.near, d?.T, d?.c, d?.rough, d?.roads, d?.pn]);
   Store.col('sites', m => {
     const old = A.sites.get(A.sid),
       now = m.get(A.sid);

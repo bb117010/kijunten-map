@@ -784,12 +784,65 @@ const Pdf = {};
           return { n: o.txt === false ? '' : m.n, q: V.X([q[0] - s.c[0], q[1] - s.c[1]]), col: o.col && o.col !== 'src' ? o.col : OCOL[m.c] || INK };
         })
       );
+  /** 道路の路線名。道路の向きにそって置く。場所がふさがっていたら、道路にそって少しずらす。置いた四角を返す */
+  const roadNames = (pp, s, V, photo, block, z0 = 8.4) => {
+    const f = [V.x + 0.8, V.y + 0.8, V.x + V.w - 0.8, V.y + V.h - 0.8],
+      T = Site.target(s).ring.map(V.X),
+      used = [],
+      out = [];
+    for (const r of s.rd || []) {
+      const q = V.X(r.q),
+        [cc, sn] = cs(r.ra);
+      let ok = null;
+      if (q[0] < f[0] || q[0] > f[2] || q[1] < f[1] || q[1] > f[3]) continue;
+      for (const [short, z] of [
+        [false, z0],
+        [false, z0 * 0.85],
+        [true, z0 * 0.9],
+        [true, z0 * 0.75]
+      ]) {
+        const t = Site.roadText(r, short);
+        if (!t) break;
+        const w = pp.em(t, 1) * z * PT,
+          h = z * PT * 1.05;
+        for (const d of [0, 3, -3, 6, -6, 9, -9, 13, -13, 18, -18, 24, -24]) {
+          const p = [q[0] + cc * d, q[1] - sn * d],
+            R = rr(p[0], p[1], w + 0.6, h, r.ra);
+          if (inRect(R, f) && !polyHit(R, T) && ![...block, ...used].some(u => cvx(R, u))) {
+            ok = { t, z, p, R };
+            break;
+          }
+        }
+        if (ok) break;
+      }
+      if (ok) {
+        used.push(ok.R);
+        out.push([ok, r]);
+      }
+    }
+    return {
+      used,
+      draw: () => {
+        for (const [o, r] of out)
+          pp.text(o.t, o.p[0], o.p[1], o.z, {
+            b: 1,
+            al: 'c',
+            rot: r.ra,
+            c: photo ? '#ffffff' : r.k === '国道' ? '#b3261e' : r.k === '県道' ? '#8a5a00' : '#3f4a56',
+            halo: photo ? '#0b1722' : '#ffffff',
+            hw: photo ? 2.3 : 2
+          });
+      }
+    };
+  };
   const labels = (pp, s, V, photo, extra, over) => {
     const f = [V.x + 0.6, V.y + 0.6, V.x + V.w - 0.6, V.y + V.h - 0.6],
       kp = [...overPts(s, V, over), ...s.kpl.map(k => ({ ...k, q: V.X([k.x, k.y]) }))].filter(k =>
         inRect([k.q], [f[0] + 1, f[1] + 1, f[2] - 1, f[3] - 1])
       ),
-      blk = [...kp.map(k => rr(k.q[0], k.q[1], 4, 4)), ...extra];
+      blk0 = [...kp.map(k => rr(k.q[0], k.q[1], 4, 4)), ...extra],
+      RN = roadNames(pp, s, V, photo, blk0),
+      blk = [...blk0, ...RN.used];
     const L = Site.rows(s)
         .filter(r => vis(V, r.l.bb) && (!photo || r.role !== 'o' || G.area(r.l.ring) > 38))
         .map(({ l, role }) => ({
@@ -811,6 +864,7 @@ const Pdf = {};
         pp.circle(q.q[0], q.q[1], 0.38, { f: photo ? '#ffffff' : INK });
       }
     }
+    RN.draw();
     for (const q of r.out)
       pp.text(q.s, q.x, q.y, q.z, {
         b: q.l.t,
@@ -911,7 +965,8 @@ const Pdf = {};
     }
     pl.push(rr(c[0], c[1], pp.em(t.n, 1) * z * PT, z * 0.4));
     const dots = P.map(p => rr(p[0], p[1], 1.5, 1.5)),
-      after = [];
+      after = [],
+      nw = nums && s.pn ? i => pp.em(t.p[i], 1) * 9.4 * PT : null;
     if (nums)
       for (let i = 0; i < N; i++) {
         const v = P[i],
@@ -933,8 +988,8 @@ const Pdf = {};
             const r = 3 + 0.6 * q,
               [cc, sn] = cs(dg),
               u = [d[0] * cc - d[1] * sn, d[0] * sn + d[1] * cc],
-              p = [v[0] + u[0] * r, v[1] + u[1] * r],
-              R = rr(p[0], p[1], 3.9, 3.9),
+              p = nw ? [v[0] + u[0] * (r - 1.2 + nw(i) / 2), v[1] + u[1] * (r - 0.4)] : [v[0] + u[0] * r, v[1] + u[1] * r],
+              R = nw ? rr(p[0], p[1], nw(i) + 0.5, 3.5) : rr(p[0], p[1], 3.9, 3.9),
               a0 = [v[0] + u[0] * 0.8, v[1] + u[1] * 0.8];
             if (
               !inRect(R, f) ||
@@ -955,6 +1010,7 @@ const Pdf = {};
           ld.push([ok.a0, ok.p]);
         }
         after.push(() => {
+          if (nw) return pp.text(t.p[i], ok.p[0], ok.p[1], 9.4, { b: 1, al: 'c', c: NAVY, halo: '#ffffff', hw: 1.8 });
           pp.circle(ok.p[0], ok.p[1], 1.75, { f: '#ffffff', s: NAVY, w: 0.6 });
           pp.text(String(i + 1), ok.p[0], ok.p[1], i > 98 ? 5 : 6.6, { al: 'c', c: NAVY });
         });
@@ -1137,7 +1193,7 @@ const Pdf = {};
         { h: '区分', w: 17, v: r => (r.role === 't' ? ['申請地'] : '隣接'), al: 'c' },
         { h: '地番', w: 25, v: r => (r.role === 't' ? [r.l.n] : r.l.n), al: 'l' },
         { h: '地目', w: 18, v: r => d(r.l.i).chimoku, al: 'c' },
-        { h: '所有者', w: 33, v: r => d(r.l.i).owner, al: 'l' },
+        { h: '所有者', w: 33, v: r => d(r.l.i).owner || Site.roadOf(s, r.l), al: 'l' },
         { h: '面積', w: 27, v: r => G.m2(r.l.area) + ' ㎡', al: 'r' }
       ],
       r => (r.role === 't' ? '#ffe8cc' : '#eaf3fc')
@@ -1353,8 +1409,8 @@ const Pdf = {};
     }
     pp.text('筆の位置：' + POS(s), x0, 279.4, 7);
     pp.text(
-      !Pdf.live && s.id === 'M'
-        ? '1974〜1978年の写真は、元の位置が約11mずれていたので道路に合わせて直した。'
+      !Pdf.live && { M: 11, K: 8 }[s.id]
+        ? `1974〜1978年の写真は、元の位置が約${{ M: 11, K: 8 }[s.id]}mずれていたので道路に合わせて直した。`
         : '古い写真は、元の位置が数m〜10mほどずれていることがある。',
       x0,
       283.6,
@@ -1421,7 +1477,13 @@ const Pdf = {};
     };
     if (!more) {
       ye = foot(12, ye);
-      pp.text('辺長は次の点までの長さ。最後の行は点1に戻る。', 12, ye + 4.6, 7.5, { c: GR });
+      pp.text(
+        `辺長は次の点までの長さ。最後の行は${s.pn ? t.p[0] : '点1'}に戻る。${s.pn ? `点名は${s.pn.d === -1 ? '右' : '左'}回りに付け直したもの。` : ''}`,
+        12,
+        ye + 4.6,
+        7.5,
+        { c: GR }
+      );
       const yb = ye + 14.1;
       if (278 - yb > 38) {
         pp.text('現地メモ', 12, yb, 11.5, { b: 1 });
@@ -1457,7 +1519,7 @@ const Pdf = {};
       A = Site.rows(s)
         .filter(r => r.role === 'a')
         .slice(0, 26);
-    pp.text('点番号と辺長（辺長の単位：m）', x1, 29, 11.5, { b: 1 });
+    pp.text(s.pn ? '点名と辺長（辺長の単位：m）' : '点番号と辺長（辺長の単位：m）', x1, 29, 11.5, { b: 1 });
     const sc = zoomfig(pp, s, x1, 33.5, 212, 132, [50, 100, 150, 200, 250, 300, 400, 500, 600, 1000, 1200, 2500, 5000, 10000], true, n > 40 ? 7 : 10);
     pp.text(`縮尺 1/${sc}`, 408, 29, 10, { b: 1, al: 'r' });
     const y0 = 177;
@@ -1636,6 +1698,8 @@ const Pdf = {};
     lotFills,
     labels,
     lots,
+    roadNames,
+    head,
     north,
     scalebar,
     frame,

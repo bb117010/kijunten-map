@@ -111,6 +111,7 @@ const map = new MapView($('#map'), {
   },
   goal: n => LIVE && gpsGoal(n),
   mlen: (a, b) => mlen(a, b),
+  roadTap: m => roadTap(m),
   measure: m => {
     map.ms.push(m);
     drawTool();
@@ -285,7 +286,11 @@ const credit = () => {
           '・'
         ]
       : []),
-    phone.matches ? '法務省の地図を加工' : '法務省 登記所備付地図データを加工'
+    h(
+      'a',
+      { href: LNK.xml(s.city), target: '_blank', rel: 'noopener', title: `${s.city}の地図XML（G空間情報センター）` },
+      phone.matches ? '法務省の地図を加工' : '法務省 登記所備付地図データを加工'
+    )
   );
 };
 const legend = () => {
@@ -375,7 +380,7 @@ const rawSite = async id => {
 };
 const buildSite = (j, id) => {
   const o = A.sites.get(id) || {};
-  const k = { ...j, id, tol: o.tol };
+  const k = { ...j, id, tol: o.tol, roads: o.roads || j.roads, rmap: o.rmap || j.rmap, pn: o.pn ?? j.pn, sim: o.sim || j.sim };
   if (o.target) Object.assign(k, { target: o.target, adj: o.adj || [], near: o.near || [] });
   else if (o.adj) k.adj = o.adj;
   if (o.T) {
@@ -565,6 +570,7 @@ const render = () => {
     y = $('#body').scrollTop;
   p.replaceChildren(...(A.sid === 'sample' ? [sampleBar()] : []), ...PANEL[A.tab](s).filter(Boolean));
   $('#body').scrollTop = y;
+  if (A.tab !== 'sim') map.sim = null;
   map.mode = A.tab === 'meet' ? 'tachi' : A.color;
   legend();
   map.redraw();
@@ -587,7 +593,7 @@ $('#tabs').addEventListener('click', e => {
 $('#tabs').addEventListener('keydown', e => {
   const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
   if (!d) return;
-  const B = $$('#tabs button'),
+  const B = $$('#tabs button:not([hidden])'),
     i = (B.indexOf(document.activeElement) + d + B.length) % B.length;
   B[i].focus();
   tab(B[i].dataset.t);
@@ -889,6 +895,7 @@ PANEL.lot = s => {
       'メモ',
       h('textarea', { id: 'f-memo', disabled: !A.ready, oninput: e => edit(i, { memo: e.target.value }), onchange: () => flush(i) }, d.memo || '')
     ),
+    l.u ? h('p', { class: 'note' }, h('b', {}, '筆界未定　'), `${l.u.join('、')} の境が決まっていない。面積は、合わせた分。`) : null,
     h(
       'div',
       { class: 'facts' },
@@ -942,6 +949,7 @@ PANEL.lot = s => {
         )
       : null,
     h('h3', {}, `座標（${s.cs}）`),
+    r === 't' ? pnBox(s, l) : null,
     h(
       'div',
       { class: 'scroll' },
@@ -960,7 +968,22 @@ PANEL.lot = s => {
             h(
               'tr',
               {},
-              h('td', { class: 'c' }, q + 1),
+              h(
+                'td',
+                { class: 'c' },
+                r === 't' && s.pn && A.ready
+                  ? h(
+                      'button',
+                      {
+                        class: 'pt',
+                        'aria-label': `${l.p[q]} をはじめの点にする`,
+                        'aria-pressed': String(!q),
+                        onclick: () => pnSet({ ...s.pn, i: l.oi[q] })
+                      },
+                      q + 1
+                    )
+                  : q + 1
+              ),
               h('td', { class: 'l' }, l.p[q] || ''),
               h('td', {}, p[0].toFixed(3)),
               h('td', {}, p[1].toFixed(3)),
@@ -970,6 +993,25 @@ PANEL.lot = s => {
         )
       )
     ),
+    l.k === 'road' || d.chimoku === '公衆用道路'
+      ? h(
+          'div',
+          { class: 'row' },
+          h(
+            'button',
+            {
+              class: 'btn sm',
+              disabled: !A.ready,
+              onclick: () => {
+                const x = s.rd.find(q => G.inPoly(q.q, l.ring, l.holes));
+                if (x) roadDlg((s.roads || []).find(q => q.i === x.i));
+                else roadTap(Site.label(l).p);
+              }
+            },
+            Site.roadOf(s, l) ? `路線名：${Site.roadOf(s, l)}` : 'この道路に路線名を付ける'
+          )
+        )
+      : null,
     r !== 't'
       ? h(
           'div',
@@ -1015,6 +1057,84 @@ PANEL.lot = s => {
       : null
   ];
 };
+/** 申請地の点名を付け直す（左回りでK1から、など） */
+const pnSet = v => {
+  if (v) Store.pref('pn', { h: v.h, d: v.d, n: v.n });
+  saveSite({ pn: v });
+  reopen(A.site.target);
+};
+const pnBox = (s, l) => {
+  const v = s.pn,
+    num = q => {
+      const n = parseInt(G.z2h(q), 10);
+      return n >= 0 && n < 1e5 ? n : 1;
+    };
+  return h(
+    'div',
+    { class: 'pn' },
+    h(
+      'label',
+      { class: 'chk' },
+      h('input', {
+        type: 'checkbox',
+        id: 'pn-on',
+        checked: !!v,
+        disabled: !A.ready,
+        onchange: e => pnSet(e.target.checked ? { h: 'K', d: 1, n: 1, ...Store.pref('pn') } : false)
+      }),
+      v ? `点名を ${l.p[0]} からの順番にする` : '点名を K1 からの順番に付け直す'
+    ),
+    v
+      ? h(
+          'div',
+          { class: 'grid2', style: 'grid-template-columns:1fr 74px 74px;align-items:end' },
+          h(
+            'div',
+            { class: 'segs', role: 'group', 'aria-label': '回り方' },
+            [
+              [1, '左回り'],
+              [-1, '右回り']
+            ].map(([d, n]) =>
+              h('button', { 'aria-pressed': String((v.d === -1 ? -1 : 1) === d), disabled: !A.ready, onclick: () => pnSet({ ...v, d }) }, n)
+            )
+          ),
+          h(
+            'label',
+            { class: 'f' },
+            '頭の文字',
+            h('input', {
+              id: 'pn-h',
+              value: v.h ?? 'K',
+              maxlength: 8,
+              autocomplete: 'off',
+              disabled: !A.ready,
+              onchange: e => pnSet({ ...v, h: e.target.value.trim().replace(/[,\s]/g, '') })
+            })
+          ),
+          h(
+            'label',
+            { class: 'f' },
+            'はじめ',
+            h('input', {
+              id: 'pn-n',
+              value: v.n ?? 1,
+              inputmode: 'numeric',
+              autocomplete: 'off',
+              disabled: !A.ready,
+              onchange: e => pnSet({ ...v, n: num(e.target.value) })
+            })
+          )
+        )
+      : null,
+    v
+      ? h(
+          'p',
+          { class: 'note' },
+          `下の表の「点」の番号を押すと、そこが ${l.p[0]} になる。地図・PDF・SIMA・Excel・CSV・DXFの全部に出る。となりの筆でも、同じ点は同じ名前。`
+        )
+      : null
+  );
+};
 /** 申請地を変える：まわりの筆と隣接を選び直す */
 const retarget = l => {
   const s = A.site,
@@ -1032,7 +1152,7 @@ const retarget = l => {
   }
   const by = (a, b) => G.ncmp(s.by.get(a).n, s.by.get(b).n);
   adj.sort(by);
-  saveSite({ target: l.i, adj, near: near.sort(by) });
+  saveSite({ target: l.i, adj, near: near.sort(by), ...(s.pn?.i !== undefined ? { pn: { h: s.pn.h, d: s.pn.d, n: s.pn.n } } : {}) });
   reopen(l.i);
   toast(`${l.n} を申請地にした（隣接 ${adj.length}筆・まわり ${near.length}筆）`);
 };
@@ -1119,6 +1239,7 @@ PANEL.list = s => {
         )
       )
     ),
+    ...roadSec(s),
     need.length ? h('h3', {}, `登記簿がまだの筆 ${need.length}筆`) : null,
     need.length
       ? h(

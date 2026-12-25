@@ -19,7 +19,8 @@ const Site = {};
       T: j.T || G.I,
       notes: j.notes || [],
       kp: j.kp || [],
-      over0: j.over || []
+      over0: j.over || [],
+      roads: j.roads || []
     };
     s.list = j.lots.map(r => {
       const raw = pairs(r.r),
@@ -31,14 +32,63 @@ const Site = {};
         L.jp = r.jp;
       }
       if (r.b !== undefined) L.b = r.b;
+      if (r.u) L.u = r.u;
       L.area = G.area(swap(raw), L.rawH.map(swap));
       L.per = G.perim(raw);
       return L;
     });
     delete s.lots;
     s.by = new Map(s.list.map(l => [l.i, l]));
+    Site.names(s);
     Site.place(s);
     return s;
+  };
+  /* ---------- 申請地の点名（K1、K2…） ----------
+     s.pn = { h:頭の文字, d:1 左回り / -1 右回り, n:はじめの番号, i:始まりの点（元の並びで何番目か。なければ左上の点） }。なければ元の点名のまま。
+     付け直すときは、申請地の並びもその順にそろえる（求積表やSIMAが K1、K2… と続くように）。同じ場所の点は、となりの筆でも同じ名前にする */
+  const ptKey = p => p[0].toFixed(3) + ',' + p[1].toFixed(3);
+  Site.pnText = (pn, k) => `${pn.h ?? 'K'}${(pn.n ?? 1) + k}`;
+  Site.names = s => {
+    const t = s.by.get(s.target),
+      N = t?.raw.length,
+      pn = s.pn;
+    if (!N) return;
+    t.oi = t.raw.map((_, i) => i);
+    if (!pn) return;
+    let i0 = pn.i;
+    if (!(i0 >= 0 && i0 < N)) {
+      i0 = 0;
+      t.en.forEach((p, i) => {
+        const q = t.en[i0];
+        if (p[1] - p[0] > q[1] - q[0]) i0 = i;
+      });
+    }
+    const st = (G.sarea(t.en) > 0 ? 1 : -1) * (pn.d === -1 ? -1 : 1),
+      od = t.raw.map((_, k) => (((i0 + st * k) % N) + N) % N),
+      re = a => a && od.map(i => a[i]);
+    Object.assign(t, { oi: od, raw: re(t.raw), en: re(t.en), p0: re(t.p) });
+    if (t.join) {
+      t.join = re(t.join);
+      t.jp = re(t.jp);
+    }
+    const M = new Map(t.raw.map((p, k) => [ptKey(p), Site.pnText(pn, k)])),
+      put = (xy, p) => {
+        let q = p;
+        xy.forEach((c, i) => {
+          const n = M.get(ptKey(c));
+          if (n) {
+            if (q === p) q = [...p];
+            q[i] = n;
+          }
+        });
+        return q;
+      };
+    t.p = t.raw.map(p => M.get(ptKey(p)));
+    for (const l of s.list) {
+      if (l === t) continue;
+      if (!Site.far(s, l)) l.p = put(l.raw, l.p);
+      if (l.join) l.jp = put(l.join, l.jp);
+    }
   };
   /** 筆の位置合わせ T を反映して、地図上の座標を作り直す */
   Site.place = s => {
@@ -59,7 +109,40 @@ const Site = {};
       const q = G.ap(s.T, [y, x]);
       return { n, x: q[0] - ox, y: q[1] - oy, X: x, Y: y };
     });
+    Site.putRoads(s);
     s.ver = (s.ver || 0) + 1;
+  };
+
+  /* ---------- 道路の路線名 ----------
+     保存する形 { i, x, y, a, k:種別, n:路線名, w:幅員, s:出どころ }。x,y は [E,N]、a は東から左まわりの度。筆の位置合わせをすると一緒に動く */
+  const half = a => ((((a + 90) % 180) + 180) % 180) - 90;
+  Site.putRoads = s => {
+    const t = (Math.atan2(s.T[1], s.T[0]) * 180) / Math.PI;
+    s.rd = (s.roads || []).map(r => {
+      const q = G.ap(s.T, [r.x, r.y]);
+      return { ...r, q: [q[0] - s.c[0], q[1] - s.c[1]], ra: half((r.a || 0) + t) };
+    });
+  };
+  /** 図に出す文字。short なら幅員なし。路線名がまだなら空 */
+  Site.roadText = (r, short) => {
+    const n = String(r.n || '').trim(),
+      w = String(r.w || '').trim();
+    if (!n) return '';
+    const k = r.k && r.k !== 'その他' && !n.includes(r.k) ? r.k + (/^[\d０-９]/.test(n) ? '' : ' ') : '';
+    return k + n + (w && !short ? `（幅員${w}${/[\d０-９]$/.test(w) ? 'm' : ''}）` : '');
+  };
+  /** その筆の上に置いた路線名 */
+  Site.roadOf = (s, l) => {
+    const r = (s.rd || []).find(r => r.n && G.inPoly(r.q, l.ring, l.holes));
+    return r ? Site.roadText(r, true) : '';
+  };
+  /** 申請地から見た向きと距離 */
+  Site.roadSide = (s, r) => {
+    const T = Site.target(s),
+      c = Site.center(T),
+      d = [r.q[0] - c[0], r.q[1] - c[1]],
+      a = (Math.atan2(d[0], d[1]) * 180) / Math.PI;
+    return ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((a + 360) % 360) / 45) % 8];
   };
   /** 今の地図の建物が、この筆にかかっている面積から見た現況 */
   Site.bldg = l => (l.b === undefined ? '' : l.b < 5 ? '建物なし' : l.b < 15 ? '' : `建物あり（約${l.b}㎡）`);
@@ -199,7 +282,8 @@ const Site = {};
                 .join('\n')
             };
           }),
-          kp: s.kpl.filter(k => G.dist([k.x, k.y], Site.tc(s)) < 110).map(k => ({ n: k.n, ll: Site.ll(s, [k.x, k.y]) }))
+          kp: s.kpl.filter(k => G.dist([k.x, k.y], Site.tc(s)) < 110).map(k => ({ n: k.n, ll: Site.ll(s, [k.x, k.y]) })),
+          rd: s.rd.map(r => ({ n: Site.roadText(r), ll: Site.ll(s, r.q) })).filter(r => r.n)
         })),
       sites.length > 1 ? '筆マップ' : sites[0].title
     );
@@ -215,6 +299,7 @@ const Site = {};
         ['筆界点', 1],
         ['点番名', 1],
         ['基準点', 4],
+        ['道路名', 3],
         ['地図_建物', 33],
         ['地図_道路', 9],
         ['地図_水路', 150]
@@ -239,6 +324,10 @@ const Site = {};
       if (G.dist([k.x, k.y], Site.tc(s)) < 110) {
         it.push({ layer: '基準点', point: [k.x + ox, k.y + oy] }, { layer: '基準点', text: k.n, x: k.x + ox, y: k.y + oy + 1, h: 0.8 });
       }
+    for (const r of s.rd) {
+      const t = Site.roadText(r);
+      if (t) it.push({ layer: '道路名', text: t, x: r.q[0] + ox, y: r.q[1] + oy, h: 1.2, rot: r.ra });
+    }
     if (s.base) {
       const near = r => r.some(p => G.dist([p[0] - ox, p[1] - oy], Site.tc(s)) < 160);
       for (const [k, y, c] of [
@@ -362,7 +451,7 @@ const Site = {};
     const b = [
         [{ v: `座標求積表　${t.n}`, s: 'title' }],
         [{ v: `${s.cs}　図上測量`, s: 'note' }],
-        ['点', '点名', 'X', 'Y', '辺長（m）', 'Yn+1 − Yn-1', 'X ×（Yn+1 − Yn-1）'].map(v => ({ v, s: 'h' }))
+        ['点', '点名', 'X', 'Y', '辺長（m）', 'Yn+1 − Yn-1', 'X ×（Yn+1 − Yn-1）', ...(s.pn ? ['元の点名'] : [])].map(v => ({ v, s: 'h' }))
       ],
       n = t.raw.length,
       z = 4;
@@ -383,7 +472,8 @@ const Site = {};
         { v: p[1], s: 'n3' },
         { v: Math.hypot(q[0] - p[0], q[1] - p[1]), s: 'n3', f: `SQRT((C${nx}-C${r})^2+(D${nx}-D${r})^2)` },
         { v: dy, s: 'n3', f: `ROUND(D${nx}-D${pv},3)` },
-        { v: pr, s: 'n6', f: `ROUND(C${r}*F${r},6)` }
+        { v: pr, s: 'n6', f: `ROUND(C${r}*F${r},6)` },
+        ...(s.pn ? [{ v: t.p0[i] || '', s: 'c' }] : [])
       ]);
     });
     const e = z + n;
@@ -418,6 +508,20 @@ const Site = {};
             : [])
         ]);
       });
+    const e2 = [
+      [{ v: '道路', s: 'title' }],
+      [{ v: '路線名と幅員は、各道路管理者の地図などを見て手で入れたもの。申請などに使うときは、管理者に確かめる。', s: 'note' }],
+      ['種別', '路線名', '幅員', '申請地から見て', 'X', 'Y', '出どころ'].map(v => ({ v, s: 'h' })),
+      ...s.rd.map(r => [
+        { v: r.k || '', s: 'cin' },
+        { v: r.n || '', s: 'textin' },
+        { v: r.w || '', s: 'cin' },
+        { v: Site.roadSide(s, r) + '側', s: 'c' },
+        { v: Math.round((r.q[1] + s.c[1]) * 1000) / 1000, s: 'n3' },
+        { v: Math.round((r.q[0] + s.c[0]) * 1000) / 1000, s: 'n3' },
+        { v: r.s || '', s: 'textin' }
+      ])
+    ];
     return W.xlsx([
       {
         name: '筆一覧',
@@ -429,8 +533,9 @@ const Site = {};
         land: true,
         h: { 0: 28, 2: 24 }
       },
-      { name: '求積表', rows: b, cols: [6, 14, 15, 15, 12, 22, 24], h: { 0: 28, 2: 24 } },
-      { name: '座標', rows: c, cols: [7, 20, 7, 14, 14, 14, 15, 15, 15], head: 3, filter: c.length, h: { 0: 28, 2: 24 } }
+      { name: '求積表', rows: b, cols: [6, 14, 15, 15, 12, 22, 24, 14], h: { 0: 28, 2: 24 } },
+      { name: '座標', rows: c, cols: [7, 20, 7, 14, 14, 14, 15, 15, 15], head: 3, filter: c.length, h: { 0: 28, 2: 24 } },
+      ...(s.rd.length ? [{ name: '道路', rows: e2, cols: [10, 34, 14, 16, 14, 14, 44], h: { 0: 28, 2: 24 } }] : [])
     ]);
   };
 })();
