@@ -1211,6 +1211,10 @@ const saveFile = async (name, data) => {
       dlc = null;
     }
   }
+  if (dlc && /\.ics$/.test(name)) {
+    data = W.zip({ [name]: new TextEncoder().encode(data) });
+    name = name.replace(/ics$/, 'zip');
+  } // artifactでは .ics のまま保存できない
   if (dlc) {
     try {
       await dlc.save({ filename: name, data });

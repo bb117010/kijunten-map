@@ -1421,6 +1421,7 @@ const MIME = {
   zip: 'application/zip',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   csv: 'text/csv',
+  ics: 'text/calendar',
   json: 'application/json',
   png: 'image/png'
 };
