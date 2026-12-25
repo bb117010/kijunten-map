@@ -1181,7 +1181,19 @@ summary::before {
 .bkgo .btn {
   flex: 1;
 }
+.tol {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 3px 14px;
+  align-items: center;
+}
+.tol span:nth-child(3n + 2) {
+  text-align: right;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
 .tol select {
+  justify-self: start;
   width: auto;
   min-height: 32px;
   padding: 2px 6px;

@@ -760,7 +760,7 @@ PANEL.lot = s => {
     ll = Site.ll(s, Site.center(l)),
     tc = r === 'a' ? Site.touch(s, l) : null,
     A2 = G.floor2(l.area);
-  const tol = h('p', { class: 'note tol' }),
+  const tol = h('div', { class: 'note tol' }),
     judge = () => {
       const e = D(i),
         t = toN(e.toki),
@@ -772,14 +772,17 @@ PANEL.lot = s => {
         one = (n, v) => {
           const x = Math.round((v - t) * 100) / 100,
             ok = Math.abs(x) <= T;
-          return [`${n} ${x >= 0 ? '+' : '−'}${G.fmt(Math.abs(x))}㎡ `, h('b', { class: ok ? 'in' : 'over' }, ok ? '公差の中' : '公差の外')];
+          return [
+            h('span', {}, `${n}と登記の差`),
+            h('span', {}, `${x >= 0 ? '+' : '−'}${G.fmt(Math.abs(x))} ㎡`),
+            h('b', { class: ok ? 'in' : 'over' }, ok ? '公差の中' : '公差の外')
+          ];
         };
       tol.replaceChildren(
-        `登記との差： `,
         ...one('図面', A2),
-        ...(m === null ? [] : ['　', ...one('実測', m)]),
-        h('br'),
-        '公差 ±' + G.fmt(Math.floor(T * 100) / 100) + '㎡（',
+        ...(m === null ? [] : one('実測', m)),
+        h('span', {}, '公差'),
+        h('span', {}, `±${G.fmt(Math.floor(T * 100) / 100)} ㎡`),
         h(
           'select',
           {
@@ -791,8 +794,7 @@ PANEL.lot = s => {
             }
           },
           Object.keys(G.TOL).map(q => h('option', { value: q, selected: q === k }, q))
-        ),
-        '）'
+        )
       );
     };
   judge();

@@ -25,6 +25,8 @@ const bulkHit = (s, r) => {
   return { L, ok, near: ok.length ? ok.filter(l => key(l) === key(ok[0])) : [] };
 };
 const bulkFile = async f => {
+  if (/^(image|video|audio)\//.test(f.type) || /\.(jpe?g|png|heic|tiff?|zip|docx?)$/i.test(f.name))
+    throw new Error('この種類のファイルは読めない。PDF・Excel（.xlsx）・CSVを入れて');
   const u = new Uint8Array(await f.arrayBuffer()),
     m = String.fromCharCode(...u.subarray(0, 5));
   if (m.startsWith('%PDF')) return Fill.pdf(u);
@@ -45,6 +47,11 @@ const bulkAdd = (rs, from) => {
     } else BK.list.push({ chi: '', toki: '', owner: '', addr: '', jis: '', memo: '', ...v });
   }
 };
+/** 今の内容と、ちがう所があるか */
+const bulkSame = (k, a, b) => (k === 'toki' || k === 'jis' ? toN(a) === toN(b) : String(a) === String(b || '')),
+  bulkDiff = (r, d) =>
+    BK.F.some(([k, f]) => r[k] && !bulkSame(k, r[k], d[f])) ||
+    (r.tachi !== undefined && (r.tachi !== (d.tachi || '') || (!!r.date && (r.date !== d.date || (r.time || '') !== (d.time || '')))));
 const bulkDlg = async files => {
   const s = A.site;
   if (!s) return;
@@ -103,8 +110,10 @@ const bulkDlg = async files => {
         r.hit = q;
         r.to = q.near.map(l => l.i);
         r.on = !!q.near.length;
+        r.same = r.to.length > 0 && !r.to.some(i => bulkDiff(r, D(i)));
       }
-    const M = BK.list.filter(r => r.to.length || r.hit.L.length),
+    const same = BK.list.filter(r => r.same),
+      M = BK.list.filter(r => !r.same && (r.to.length || r.hit.L.length)),
       X = BK.list.filter(r => !r.to.length && !r.hit.L.length),
       n = () => M.filter(r => r.on && r.to.length).length,
       goB = h('button', { id: 'bk-go', class: 'btn go', onclick: () => write(M.filter(r => r.on && r.to.length)) }),
@@ -122,8 +131,8 @@ const bulkDlg = async files => {
               BK.ng.map(t => h('p', {}, t))
             )
           : null,
-        BK.list.length ? h('h3', {}, `読み取った内容（${BK.list.length}件）`) : null,
-        BK.list.length
+        BK.list.length ? h('h3', {}, M.length ? `読み取った内容（${M.length}件）` : '新しく書き込むものはない') : null,
+        M.length
           ? h(
               'p',
               { class: 'note' },
@@ -133,6 +142,7 @@ const bulkDlg = async files => {
           : null,
         ...M.map(r => bulkCard(s, r, cnt)),
         X.length ? h('p', { class: 'note' }, h('b', {}, 'この現場にない地番　'), X.map(r => r.num || '（地番が読めない）').join('、')) : null,
+        same.length ? h('p', { class: 'note' }, `もう入っている内容と同じ・空の筆　${same.length}件（書き込まない）`) : null,
         M.length ? h('div', { class: 'row bkgo' }, goB) : null
       ].filter(Boolean)
     );
@@ -213,13 +223,12 @@ const bulkCard = (s, r, cnt) => {
     }),
     chg = [],
     note = h('p', { class: 'note' });
-  const same = (k, a, b) => (k === 'toki' || k === 'jis' ? toN(a) === toN(b) : String(a) === String(b)),
-    was = () => {
-      chg.length = 0;
-      for (const [k, f, n] of BK.F) if (r[k] && d[f] && !same(k, r[k], d[f])) chg.push(`${n} ${d[f]}`);
-      note.replaceChildren(...(chg.length ? [h('b', {}, '今の内容を上書き　'), chg.join('／')] : []));
-      note.hidden = !chg.length;
-    };
+  const was = () => {
+    chg.length = 0;
+    for (const [k, f, n] of BK.F) if (r[k] && d[f] && !bulkSame(k, r[k], d[f])) chg.push(`${n} ${d[f]}`);
+    note.replaceChildren(...(chg.length ? [h('b', {}, '今の内容を上書き　'), chg.join('／')] : []));
+    note.hidden = !chg.length;
+  };
   const inp = (k, n, wide) =>
     h(
       'label',
