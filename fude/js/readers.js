@@ -285,24 +285,24 @@ const R = {};
     /** 1筆を申請地にして、まわりの筆といっしょに取り出す */
     extract(id, rad, margin = 70) {
       const t = this.lots.find(l => l.id === id),
-        T = this.ringEN(t.R[0]),
-        C = G.centroid(T),
+        T = t.R.map(r => this.ringEN(r)),
+        C = G.centroid(T[0]),
         r3 = v => Math.round(v * 1000) / 1000;
       const same = l => this.zone || !t.s.length || l.s.some(s => t.s.includes(s)),
         near = [],
         adj = [],
         rec = [];
       const pick = (l, d) => {
-        const P = this.ringEN(l.R[0]),
-          bb = G.bbox(P);
+        const P = l.R.map(r => this.ringEN(r)),
+          bb = G.bbox(P[0]);
         if (bb[0] > C[0] + d + 200 || bb[2] < C[0] - d - 200 || bb[1] > C[1] + d + 200 || bb[3] < C[1] - d - 200) return null;
-        return { dc: G.inside(C, P) ? 0 : G.ringDist(C, P), P };
+        return { dc: G.lotPt(C, P), P };
       };
       for (const l of this.lots) {
         if (!same(l)) continue;
         const q = pick(l, rad + margin);
         if (!q) continue;
-        const dt = l === t ? 0 : G.polyDist(T, q.P);
+        const dt = l === t ? 0 : G.lotDist(T, q.P);
         if (q.dc > rad + margin && dt >= 0.01) continue;
         if (q.dc <= rad || dt < 0.01) near.push(l);
         if (l !== t && dt < 0.01) adj.push(l);

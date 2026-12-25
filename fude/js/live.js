@@ -1484,6 +1484,12 @@ const welcome = () => {
           })
         )
       ),
+      h(
+        'div',
+        { class: 'row' },
+        h('button', { class: 'btn sm', onclick: openSample }, '見本の現場を見る'),
+        h('button', { class: 'btn sm', onclick: helpDlg }, '使い方')
+      ),
       h('p', { class: 'note' }, '入れたデータは、この端末の中だけに保存する。どこにも送らない（地図の画像だけ国土地理院から読み込む）。'),
       ios && !app
         ? h(

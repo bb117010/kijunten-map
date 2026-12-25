@@ -92,8 +92,11 @@ const Site = {};
     const t = Site.target(s);
     if (l === t) return null;
     if (Site.far(s, l)) return { m: 0, t: '道・水路ごし' };
-    const m = G.contact(t.raw, l.raw);
-    return m > 0.005 ? { m, t: m.toFixed(2) + ' m' } : G.polyDist(t.raw, l.raw) < 0.01 ? { m: 0, t: '角の点だけ' } : { m: 0, t: '接していない' };
+    const P = [t.raw, ...t.rawH],
+      Q = [l.raw, ...l.rawH];
+    let m = 0;
+    for (const a of P) for (const b of Q) m += G.contact(a, b);
+    return m > 0.005 ? { m, t: m.toFixed(2) + ' m' } : G.lotDist(P, Q) < 0.01 ? { m: 0, t: '角の点だけ' } : { m: 0, t: '接していない' };
   };
   /** 申請地と接している線（地図の座標） */
   Site.seam = (s, l) => {
@@ -101,7 +104,7 @@ const Site = {};
     if (l === t || Site.far(s, l)) return [];
     const g = [],
       R = t.ring;
-    G.contact(t.raw, l.raw, 0.004, g);
+    for (const b of [l.raw, ...l.rawH]) G.contact(t.raw, b, 0.004, g);
     return g.map(([i, u, v]) => {
       const a = R[i],
         b = R[(i + 1) % R.length],

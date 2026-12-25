@@ -126,6 +126,7 @@ const Store = (() => {
   };
   /** 書き込む。同じ場所へは1つずつ、続けて来たぶんはまとめる。full=丸ごと入れかえ */
   S.save = (path, patch, full = false) => {
+    S.onSave?.(path);
     const e = q.get(path) || { run: null, next: null };
     q.set(path, e);
     e.next = full || !e.next ? { d: { ...patch }, full: full || !!e.next?.full } : { d: { ...e.next.d, ...patch }, full: e.next.full };
@@ -173,6 +174,7 @@ const Store = (() => {
     }
   };
   S.del = async path => {
+    S.onSave?.(path);
     if (db) {
       await db.doc(path).delete();
       known.delete(path);

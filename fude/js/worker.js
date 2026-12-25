@@ -115,15 +115,15 @@ const OPS = {
         // となりのXMLに続きがあれば足す（公共座標のときだけ）
         if (k === f || o.c.zone !== m.zone) return;
         const t = m.lots.find(l => l.id === id),
-          T = m.ringEN(t.R[0]),
+          T = t.R.map(r => m.ringEN(r)),
           pre = k + '-',
           r3 = v => Math.round(v * 1000) / 1000;
         for (const l of o.c.lots) {
-          const P = o.c.ringEN(l.R[0]),
-            b = G.bbox(P);
+          const P = l.R.map(r => o.c.ringEN(r)),
+            b = G.bbox(P[0]);
           if (b[0] > s.c[0] + rad + 300 || b[2] < s.c[0] - rad - 300 || b[1] > s.c[1] + rad + 300 || b[3] < s.c[1] - rad - 300) continue;
-          const dc = G.inside(s.c, P) ? 0 : G.ringDist(s.c, P),
-            dt = G.polyDist(T, P);
+          const dc = G.lotPt(s.c, P),
+            dt = G.lotDist(T, P);
           if (dc > rad + 70 && dt >= 0.01) continue;
           if (dt < 0.01) s.adj.push(pre + l.id);
           if (dc <= rad || dt < 0.01) s.near.push(pre + l.id);

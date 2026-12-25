@@ -204,6 +204,22 @@ const G = {};
       }
     return m;
   };
+  /** 穴のある面どうしの距離。 P,Q=[外側, 穴…]。街区を囲む道の、穴の中にある筆は「道の中」ではない */
+  G.lotDist = (P, Q) => {
+    if (P.length === 1 && Q.length === 1) return G.polyDist(P[0], Q[0]);
+    if (G.inPoly(P[0][0], Q[0], Q.slice(1)) || G.inPoly(Q[0][0], P[0], P.slice(1))) return 0;
+    let m = Infinity;
+    for (const a of P)
+      for (const b of Q)
+        for (let i = 0; i < a.length; i++)
+          for (let j = 0; j < b.length; j++) {
+            const d = G.segseg(a[i], a[(i + 1) % a.length], b[j], b[(j + 1) % b.length]);
+            if (d < m) m = d;
+            if (!m) return 0;
+          }
+    return m;
+  };
+  G.lotPt = (p, Q) => (G.inPoly(p, Q[0], Q.slice(1)) ? 0 : Math.min(...Q.map(r => G.ringDist(p, r))));
   /** 面の内側で、線からいちばん遠い点（ラベルの置き場所）と、その距離 */
   G.pole = (r, holes) => {
     const [x0, y0, x1, y1] = G.bbox(r),

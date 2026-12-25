@@ -1371,6 +1371,7 @@ const importSites = async files => {
   let last = null,
     n = 0,
     up = 0;
+  const done = [];
   const okId = k => /^[A-Za-z0-9_\-.~:@+]{1,80}$/.test(k);
   try {
     for (const f of files) {
@@ -1411,9 +1412,11 @@ const importSites = async files => {
         }
         last = id;
         n++;
+        done.push(id);
       }
     }
     if (!n) throw new Error('現場が入っていない');
+    bakMark(done);
     if ($('#dlg').open) $('#dlg').close();
     siteTabs();
     await openSite(last);
@@ -1426,7 +1429,7 @@ const DO = {
   file: b =>
     run(b, async () => {
       const ids = A.all ? allIds() : [A.sid];
-      return saveFile(`現場ファイル_${ids.length > 1 ? `${ids.length}か所` : W.fname(nameOf(A.sid))}.json`, await exportSites(ids));
+      return keepCopy(`現場ファイル_${ids.length > 1 ? `${ids.length}か所` : W.fname(nameOf(A.sid))}.json`, ids);
     }),
   pdf: b =>
     run(b, async say => {

@@ -29,6 +29,8 @@
 | `js/fill.js` | 登記情報のPDF・Excel・表から、地目・地積・所有者・住所を読む |
 | `js/bulk.js` | 「まとめて入れる」の画面（読んだ内容を確かめて、筆に書き込む） |
 | `js/letters.js` | 立会のお願い文（A4）・日程表・カレンダー。文の初めの形は、いちばん上の `LET` と `LDEF` |
+| `js/sample.js` | 見本の現場（公園の上にならべた架空の筆） |
+| `js/help.js` | 使い方の窓。文は、いちばん上の `HELP` |
 | `js/fit.js` | 任意座標の図面を、道路の線に自動で合わせる |
 | `js/live.js` | 国土地理院の地図・写真・線の地図、街区基準点、現在地、オフライン、はじめの画面 |
 | `js/worker.js` | 裏で動く係（大きいXMLを読んでも画面が固まらない） |
@@ -43,7 +45,8 @@
 - `sites/（現場ID）` … `title`, `geom`（筆の図形。gzip+base64。`Store.unzip`で開く）, `made`, `name`, `year`, `target`, `adj`, `near`, `T`, `geo`, `zone`, `c`, `rough`, `tol`（公差の精度区分）
 - `sites/（現場ID）/lots/（筆ID）` … `chimoku`, `toki`（登記地積）, `owner`, `addr`（住所）, `jis`（実測）, `memo`, `tachi`（''まだ / req依頼中 / set日程決定 / done済 / na不要）, `date`, `time`
 - `sites/（現場ID）/over/（重ねるデータID）` … 重ねた図
-- `app/settings` … `office`, `author` など
+- `app/settings` … `office`, `author`, `tel`, `oaddr`, `letter`（お願い文の直した文）
+- `mod/（現場ID）` `bak/（現場ID）` … 最後に書きかえた時刻、最後に控えを取った時刻
 
 筆を書きかえるときは `edit(筆ID, { 項目: 値 }, true)`。画面を描き直すのは `render()`、地図だけなら `map.redraw()`。
 

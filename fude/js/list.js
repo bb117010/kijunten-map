@@ -58,8 +58,10 @@ const showList = on => {
           })
         )
       ),
+      h('div', { id: 'bak', hidden: true }),
+      h('div', { id: 'next' }),
       h('div', { id: 'years' }),
-      LIVE
+      Store.mode === 'local'
         ? h(
             'p',
             { class: 'note', style: 'margin-top:26px' },
@@ -68,6 +70,8 @@ const showList = on => {
         : null
     )
   );
+  drawBak();
+  drawNext();
   LS.io = new IntersectionObserver(
     E => {
       for (const e of E)
@@ -133,7 +137,10 @@ const drawYears = () => {
             'button',
             {
               class: 'btn sm',
-              onclick: e => run(e.currentTarget, async () => saveFile(`現場ファイル_${y}年_${all.length}か所.json`, await exportSites(all)))
+              onclick: e =>
+                run(e.currentTarget, async () => {
+                  if (await keepCopy(`現場ファイル_${y}年_${all.length}か所.json`, all)) drawBak();
+                })
             },
             '控えを取る'
           )
@@ -207,7 +214,7 @@ const siteCard = id => {
 /** 一覧に出す小さい図と数字。作ったものは、この端末にとっておく */
 const recKey = id => {
   const o = A.sites.get(id) || {};
-  return ['1', o.geom?.length || 0, o.target || '', (o.adj || []).join(), (o.T || []).map(n => n.toFixed(2)).join(), !!o.rough].join('|');
+  return ['2', o.geom?.length || 0, o.target || '', (o.adj || []).join(), (o.T || []).map(n => n.toFixed(2)).join(), !!o.rough].join('|');
 };
 const recOf = async id => {
   const v = recKey(id);
@@ -242,6 +249,7 @@ const siteRec = (s, v) => {
     city: s.city,
     area: t.area,
     adj: s.adj.slice(),
+    nm: Object.fromEntries(s.adj.map(i => [i, s.by.get(i)?.n || ''])),
     pos: s.fit === 'none' ? 'none' : s.rough ? 'rough' : '',
     t: P([t]),
     a: P(near.filter(l => adj.has(l.i))),
@@ -297,13 +305,137 @@ const siteSet = id => {
         'button',
         {
           class: 'btn sm',
-          onclick: e => run(e.currentTarget, async () => saveFile(`現場ファイル_${W.fname(nameOf(id))}.json`, await exportSites([id])))
+          onclick: e =>
+            run(e.currentTarget, async () => {
+              if (await keepCopy(`現場ファイル_${W.fname(nameOf(id))}.json`, [id])) drawBak();
+            })
         },
         'この現場の控えを取る'
       ),
       BUILT.some(b => b[0] === id) ? null : h('button', { class: 'btn sm', onclick: () => delSite(id) }, ic('trash'), 'この現場を消す')
     )
   ]);
+};
+/* ----- 控え（この端末にしか無いときだけ気にする） ----- */
+const bakMark = ids => {
+  for (const i of ids) Store.kv.set('bak/' + i, Date.now() + 1500).catch(() => {});
+};
+/** 現場ファイルに書き出して、控えを取った時刻をおぼえる */
+const keepCopy = async (name, ids) => {
+  const ok = await saveFile(name, await exportSites(ids));
+  if (ok) bakMark(ids);
+  return ok;
+};
+{
+  const last = new Map();
+  Store.onSave = path => {
+    const i = /^sites\/([^/]+)/.exec(path)?.[1];
+    if (!i || Store.mode !== 'local' || Date.now() - (last.get(i) || 0) < 1000) return;
+    last.set(i, Date.now());
+    Store.kv.set('mod/' + i, Date.now()).catch(() => {});
+  };
+}
+/** 控えがまだ、または控えのあとに変わった現場 */
+const bakNeed = async () => {
+  const [b, m] = await Promise.all(['bak/', 'mod/'].map(p => Store.kv.list(p))),
+    ids = siteIds().filter(i => i !== 'sample');
+  return { need: ids.filter(i => !b.has(i) || (m.get(i) || 0) > b.get(i)), all: ids, last: Math.max(0, ...ids.map(i => b.get(i) || 0)) };
+};
+const drawBak = async () => {
+  const e = $('#bak');
+  if (!e || Store.mode !== 'local') return;
+  const { need, all, last } = await bakNeed();
+  if (!e.isConnected) return;
+  e.hidden = !all.length;
+  const md = t => {
+    const d = new Date(t);
+    return `${d.getMonth() + 1}/${d.getDate()}`;
+  };
+  e.replaceChildren(
+    ...(need.length
+      ? [
+          h('span', {}, h('b', {}, `控えがまだの現場 ${need.length}か所`), last ? `　最後に取ったのは ${md(last)}` : ''),
+          h(
+            'button',
+            {
+              class: 'btn sm',
+              onclick: b =>
+                run(b.currentTarget, async () => {
+                  if (await keepCopy(`現場ファイル_${isoDay().slice(5).replace('-', '')}_${need.length}か所.json`, need)) drawBak();
+                })
+            },
+            'まとめて控えを取る'
+          )
+        ]
+      : [h('span', { style: 'color:var(--soft)' }, `控えは全部取ってある（最後 ${md(last)}）`)])
+  );
+};
+/** 開いたときに、しばらく控えを取っていなければ1日1回だけ知らせる */
+setTimeout(async () => {
+  if (Store.mode !== 'local') return;
+  const day = isoDay();
+  if (Store.pref('bakAsk') === day) return;
+  const { need, last } = await bakNeed().catch(() => ({ need: [] }));
+  if (!need.length) return;
+  const old = last || Math.min(...need.map(i => +new Date(madeOf(i)) || Date.now()));
+  if (Date.now() - old < 7 * 864e5) return;
+  Store.pref('bakAsk', day);
+  toast(`控えがまだの現場が${need.length}か所ある。左上の「年」から取っておくと安心`, 6000);
+}, 9000);
+/* ----- これからの立会（全部の現場） ----- */
+const drawNext = async () => {
+  const e = $('#next');
+  if (!e) return;
+  const day = isoDay(),
+    G2 = new Map();
+  for (const i of siteIds()) {
+    const m = i === A.sid && A.ready ? A.data : await Store.list(`sites/${i}/lots`).catch(() => new Map());
+    let r = null;
+    for (const [k, d] of m) {
+      if (!d.date || d.date < day || ['done', 'na'].includes(d.tachi)) continue;
+      r ||= await recOf(i).catch(() => null);
+      if (!r?.nm?.[k]) continue;
+      const key = [d.date, d.time || '99', i].join('|');
+      if (!G2.has(key)) G2.set(key, { i, d, n: [], o: new Set() });
+      const g = G2.get(key);
+      g.n.push(r.nm[k]);
+      if (d.owner) g.o.add(d.owner);
+    }
+  }
+  if (!e.isConnected) return;
+  const L = [...G2].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(q => q[1]);
+  if (!L.length) return e.replaceChildren();
+  const all = siteIds();
+  e.replaceChildren(
+    h(
+      'div',
+      { class: 'ov' },
+      h(
+        'header',
+        {},
+        h('b', {}, `これからの立会 ${L.length}件`),
+        h('button', { class: 'btn sm', onclick: b => run(b.currentTarget, meetOut('pdf', all)) }, '日程表'),
+        h('button', { class: 'btn sm', onclick: b => run(b.currentTarget, meetOut('ics', all)) }, 'カレンダーへ')
+      ),
+      ...L.slice(0, 6).map(g =>
+        h(
+          'button',
+          {
+            class: 'nx',
+            onclick: async () => {
+              if (g.i !== A.sid) await openSite(g.i);
+              showList(false);
+              tab('meet');
+            }
+          },
+          h('b', {}, dayS(g.d.date) + (g.d.time ? ' ' + g.d.time : '')),
+          h('span', {}, nameOf(g.i)),
+          h('small', {}, g.n.sort(G.ncmp).join('・') + (g.o.size ? '　' + [...g.o].join('、') : ''))
+        )
+      ),
+      L.length > 6 ? h('p', { class: 'note' }, `ほか ${L.length - 6}件`) : ''
+    )
+  );
 };
 $('#year').onclick = () => showList(!A.listing);
 addEventListener('keydown', e => {

@@ -1015,8 +1015,8 @@ const retarget = l => {
     near = [l.i];
   for (const q of s.list) {
     if (q === l) continue;
-    const t = same(q) && G.polyDist(l.raw, q.raw) < 0.01,
-      c = G.inside(C, q.ring) ? 0 : G.ringDist(C, q.ring);
+    const t = same(q) && G.lotDist([l.raw, ...l.rawH], [q.raw, ...q.rawH]) < 0.01,
+      c = G.lotPt(C, [q.ring, ...q.holes]);
     if (t) adj.push(q.i);
     if (t || c <= rad) near.push(q.i);
   }
