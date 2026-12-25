@@ -1132,6 +1132,14 @@ const pnBox = (s, l) => {
           { class: 'note' },
           `下の表の「点」の番号を押すと、そこが ${l.p[0]} になる。地図・PDF・SIMA・Excel・CSV・DXFの全部に出る。となりの筆でも、同じ点は同じ名前。`
         )
+      : null,
+    v && s.pnDup?.length
+      ? h(
+          'p',
+          { class: 'note' },
+          h('b', {}, '同じ名前の点がある　'),
+          `${s.pnDup.slice(0, 6).join('、')}${s.pnDup.length > 6 ? ' など' : ''} は、まわりの筆や基準点に、もとからある別の点の名前。頭の文字を変えると重ならない。`
+        )
       : null
   );
 };

@@ -83,6 +83,18 @@ const Site = {};
         });
         return q;
       };
+    // まわりの筆に、もとから同じ名前の別の点があれば控えておく（画面で知らせる）
+    const nm = new Set(M.values()),
+      dup = new Set();
+    for (const i of [...s.adj, ...s.near]) {
+      const l = s.by.get(i);
+      if (l && l !== t)
+        l.raw.forEach((c, k) => {
+          if (nm.has(l.p[k]) && !M.has(ptKey(c))) dup.add(l.p[k]);
+        });
+    }
+    for (const [n] of s.kp) if (nm.has(n)) dup.add(n);
+    s.pnDup = [...dup].sort(G.ncmp);
     t.p = t.raw.map(p => M.get(ptKey(p)));
     for (const l of s.list) {
       if (l === t) continue;
