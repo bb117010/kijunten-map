@@ -570,7 +570,12 @@ const sampleBar = () =>
       'div',
       { class: 'row' },
       siteBtn('btn sm'),
-      LIVE ? h('button', { class: 'btn sm', onclick: () => pasteSites() }, ic('copy'), 'コピーを貼りつける') : null,
+      ...(LIVE
+        ? [
+            h('button', { class: 'btn sm', onclick: () => pasteSites() }, ic('copy'), 'コピーを貼りつける'),
+            h('button', { class: 'btn sm', onclick: () => vaultDlg() }, ic('key'), '合言葉で開く')
+          ]
+        : []),
       h('button', { class: 'btn sm', onclick: () => dropSite('sample') }, ic('trash'), '見本を消す')
     )
   );
