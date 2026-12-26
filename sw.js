@@ -15,7 +15,8 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
-        keys.filter((k) => k !== CACHE && k !== TILE_CACHE)
+        // 基準点マップの分だけを片づける（同じサイトの筆マップの保存は消さない）
+        keys.filter((k) => k.startsWith('kijunten-') && k !== CACHE && k !== TILE_CACHE)
             .map((k) => caches.delete(k))
       )
     ).then(() => self.clients.claim())
