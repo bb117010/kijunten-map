@@ -35,9 +35,11 @@ const Store = (() => {
       t.onerror = () => ng(t.error);
     });
   };
+  /** 見るだけで開いた現場（IDが v_ で始まるもの）は、端末に残さず、画面を閉じるまでの間だけ持っておく */
+  const tmp = k => /\/v_/.test(k);
   S.kv = {
     get: async k => {
-      const d = await open();
+      const d = tmp(k) ? null : await open();
       if (!d) return mem.get(k);
       return new Promise(ok => {
         const r = d.transaction('kv').objectStore('kv').get(k);
@@ -45,15 +47,13 @@ const Store = (() => {
         r.onerror = () => ok(undefined);
       });
     },
-    set: (k, v) => kv('readwrite', s => (s ? s.put(v, k) : void mem.set(k, v))),
-    del: k => kv('readwrite', s => (s ? s.delete(k) : void mem.delete(k))),
+    set: async (k, v) => (tmp(k) ? void mem.set(k, v) : kv('readwrite', s => (s ? s.put(v, k) : void mem.set(k, v)))),
+    del: async k => (tmp(k) ? void mem.delete(k) : kv('readwrite', s => (s ? s.delete(k) : void mem.delete(k)))),
     list: async p => {
-      const d = await open(),
+      const d = tmp(p) ? null : await open(),
         o = new Map();
-      if (!d) {
-        for (const [k, v] of mem) if (k.startsWith(p) && !k.slice(p.length).includes('/')) o.set(k.slice(p.length), v);
-        return o;
-      }
+      for (const [k, v] of mem) if (k.startsWith(p) && !k.slice(p.length).includes('/')) o.set(k.slice(p.length), v);
+      if (!d) return o;
       return new Promise(ok => {
         const r = d
           .transaction('kv')
@@ -69,6 +69,20 @@ const Store = (() => {
         r.onerror = () => ok(o);
       });
     }
+  };
+  /** 名前だけを調べる（中身の大きい写真を、読まずに数えるため） */
+  S.kv.keys = async p => {
+    const o = [...mem.keys()].filter(k => k.startsWith(p)),
+      d = tmp(p) ? null : await open();
+    if (!d) return o;
+    return new Promise(ok => {
+      const r = d
+        .transaction('kv')
+        .objectStore('kv')
+        .getAllKeys(IDBKeyRange.bound(p, p + '\uffff'));
+      r.onsuccess = () => ok([...o, ...r.result]);
+      r.onerror = () => ok(o);
+    });
   };
   const ping = p => {
     for (const s of subs) if (s.p === p.slice(0, p.lastIndexOf('/')) || s.p === p) s.run();

@@ -46,6 +46,7 @@ const showList = on => {
       ),
       h('div', { id: 'bak', hidden: true }),
       h('div', { id: 'next' }),
+      gmStrip(),
       h('div', { id: 'years' }),
       Store.mode === 'local'
         ? h(
@@ -141,6 +142,7 @@ const drawYears = () => {
   for (const c of $$('.site', W)) LS.io?.observe(c);
 };
 const siteCard = id => {
+  let pic = null;
   const d = A.sites.get(id) || {},
     n = nameOf(id),
     th = h('span', { class: 'th' }),
@@ -158,7 +160,7 @@ const siteCard = id => {
         p.setAttribute('d', r[k]);
         s.append(p);
       }
-      th.replaceChildren(s);
+      th.replaceChildren(...[s, pic].filter(Boolean));
       sub.textContent = d.name ? `${titleOf(id)}・${G.m2(r.area)}㎡` : `${r.city}・${G.m2(r.area)}㎡`;
       const i = h('i'),
         [done, need] = m;
@@ -187,10 +189,28 @@ const siteCard = id => {
         th,
         h('span', { class: 'tx' }, h('b', {}, n), sub, more)
       ),
-      id === 'sample'
-        ? h('button', { class: 'icon dots', 'aria-label': '見本を消す', title: '見本を消す', onclick: () => dropSite(id) }, ic('trash'))
+      id === 'sample' || isView(id)
+        ? h(
+            'button',
+            {
+              class: 'icon dots',
+              'aria-label': isView(id) ? '閉じる' : '見本を消す',
+              title: isView(id) ? '閉じる' : '見本を消す',
+              onclick: () => dropSite(id)
+            },
+            ic(isView(id) ? 'x' : 'trash')
+          )
         : h('button', { class: 'icon dots', 'aria-label': `${n} の設定`, onclick: () => siteSet(id) }, ic('dots'))
     );
+  if (Photo.has(id))
+    Photo.list(id).then(L => {
+      const q = L.at(-1);
+      if (!q || !el.isConnected) return;
+      const u = URL.createObjectURL(q.th);
+      pic = h('img', { class: 'pic', src: u, alt: '' });
+      pic.onload = () => URL.revokeObjectURL(u);
+      th.append(pic);
+    });
   el.fill = async () => {
     const r = await recOf(id);
     put(r, r.m || [0, r.adj.length]);
@@ -203,7 +223,7 @@ const siteCard = id => {
 /** 一覧に出す小さい図と数字。作ったものは、この端末にとっておく */
 const recKey = id => {
   const o = A.sites.get(id) || {};
-  return ['2', o.geom?.length || 0, o.target || '', (o.adj || []).join(), (o.T || []).map(n => n.toFixed(2)).join(), !!o.rough].join('|');
+  return ['3', o.geom?.length || 0, o.target || '', (o.adj || []).join(), (o.T || []).map(n => n.toFixed(2)).join(), !!o.rough].join('|');
 };
 const recOf = async id => {
   const v = recKey(id);
@@ -240,6 +260,7 @@ const siteRec = (s, v) => {
     adj: s.adj.slice(),
     nm: Object.fromEntries(s.adj.map(i => [i, s.by.get(i)?.n || ''])),
     pos: s.fit === 'none' ? 'none' : s.rough ? 'rough' : '',
+    ll: Site.ll(s, Site.center(t))?.map(v => +v.toFixed(6)) || null,
     t: P([t]),
     a: P(near.filter(l => adj.has(l.i))),
     r: P(near.filter(l => l.k !== 'lot' && !adj.has(l.i))),
@@ -327,7 +348,7 @@ const keepCopy = async (name, ids) => {
 /** 控えがまだ、または控えのあとに変わった現場 */
 const bakNeed = async () => {
   const [b, m] = await Promise.all(['bak/', 'mod/'].map(p => Store.kv.list(p))),
-    ids = siteIds().filter(i => i !== 'sample');
+    ids = siteIds().filter(i => i !== 'sample' && !isView(i));
   return { need: ids.filter(i => !b.has(i) || (m.get(i) || 0) > b.get(i)), all: ids, last: Math.max(0, ...ids.map(i => b.get(i) || 0)) };
 };
 const drawBak = async () => {

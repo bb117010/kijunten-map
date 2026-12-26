@@ -287,6 +287,7 @@ const credit = () => {
     L.push(
       a('https://www.openstreetmap.org/copyright', sm ? '© OpenStreetMap' : '© OpenStreetMap contributors', 'OpenStreetMapの著作権とライセンス')
     );
+  if (map.hz) L.push(a(HZ.credit, sm ? 'ハザードマップポータル' : 'ハザードマップポータルサイト', 'ハザードマップの出典'));
   L.push(a(LNK.xml(s.city), sm ? '法務省の地図を加工' : '法務省 登記所備付地図データを加工', `${s.city}の地図XML（G空間情報センター）`));
   $('#credit').replaceChildren(...L.flatMap((e, i) => (i ? ['・', e] : [e])));
 };
@@ -315,8 +316,9 @@ const legend = () => {
     });
     if (!r.length) r = [[null, '所有者がまだ入っていない']];
   }
-  L.hidden = !r.length;
+  L.hidden = !r.length && !map.hz;
   L.replaceChildren(
+    map.hz ? HZ.legend(map.hz) : '',
     ...r.map(([c, n]) => {
       const i = h('i');
       if (c) i.style.background = c;
@@ -386,7 +388,8 @@ const buildSite = (j, id) => {
     pn: o.pn ?? j.pn,
     sim: o.sim || j.sim,
     sh: o.sh || j.sh,
-    sh0: j.sh
+    sh0: j.sh,
+    split: o.split || j.split
   };
   if (o.target) Object.assign(k, { target: o.target, adj: o.adj || [], near: o.near || [] });
   else if (o.adj) k.adj = o.adj;
@@ -419,7 +422,12 @@ const openSite = async (id, st) => {
   map.site = null;
   map.redraw();
   siteTabs();
-  Store.pref('site', id);
+  document.body.classList.toggle('ro', isView(id));
+  if (isView(id)) A.tab = 'lot';
+  else {
+    Store.pref('site', id);
+    if (LIVE && location.hash.startsWith('#v=')) history.replaceState(null, '', location.pathname);
+  }
   $('#body').scrollTop = 0;
   A.q = '';
   $('#load').hidden = false;
@@ -575,6 +583,8 @@ const render = () => {
     });
     return;
   }
+  if (A.tab === 'split' && !s.split) A.tab = 'lot';
+  $('#t-split').hidden = !s.split;
   $$('#tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.t === A.tab)));
   $$('#body section').forEach(e => {
     e.hidden = e.id !== 'p-' + A.tab;
@@ -584,6 +594,7 @@ const render = () => {
   p.replaceChildren(...(A.sid === 'sample' ? [sampleBar()] : []), ...PANEL[A.tab](s).filter(Boolean));
   $('#body').scrollTop = y;
   if (A.tab !== 'sim') map.sim = null;
+  map.split = A.tab === 'split' ? Split.cur : null;
   map.mode = A.tab === 'meet' ? 'tachi' : A.color;
   legend();
   map.redraw();
@@ -771,6 +782,14 @@ const toN = v => {
 };
 
 /* ----- 筆 ----- */
+/** 申請地の道具（写真・リンク・逆打ち・分筆）。それぞれのファイルが、ここに足す。 o=並び i=絵 n=名前 f=動き */
+const LOT_TOOLS = [],
+  lotTools = s =>
+    h(
+      'div',
+      { class: 'tiles' },
+      LOT_TOOLS.sort((a, b) => a.o - b.o).map(t => h('button', { onclick: () => t.f(s) }, ic(t.i), t.n))
+    );
 PANEL.lot = s => {
   const l = s.by.get(A.sel) || Site.target(s),
     i = l.i,
@@ -871,6 +890,8 @@ PANEL.lot = s => {
           h('button', { 'aria-label': '次の筆', onclick: () => go(1) }, ic('next'))
         )
       : null,
+    r === 't' && LOT_TOOLS.length ? lotTools(s) : null,
+    r === 't' ? photoStrip() : null,
     lock(),
     h(
       'div',

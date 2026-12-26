@@ -6,9 +6,11 @@ const start = async st => {
   Object.assign(map.show, Store.pref('show') || {});
   map.base = Store.pref('base') || 'photo';
   siteTabs();
-  const want = st.site || Store.pref('site') || (LIVE ? '' : 'S'),
+  const view = LIVE ? await linkIn() : null,
+    want = view || st.site || Store.pref('site') || (LIVE ? '' : 'S'),
     own1 = !BUILT.some(b => b[0] === want),
     S0 = $('#state');
+  await Photo.init().catch(() => {});
   if (!own1) openSite(want, st);
   sheet('peek');
   let first = true;
@@ -22,7 +24,8 @@ const start = async st => {
     S0.textContent = { wait: '接続中', ok: '保存ずみ', saving: '保存中', local: 'この端末に保存', ng: '保存できていない' }[k];
     S0.className = k;
   });
-  const key = d => JSON.stringify([d?.target, d?.adj, d?.near, d?.T, d?.c, d?.rough, d?.roads, d?.pn]);
+  const key = (d, all) =>
+    JSON.stringify([d?.target, d?.adj, d?.near, d?.T, d?.c, d?.rough, d?.roads, d?.pn, ...(all ? [d?.split, d?.sim, d?.sh, d?.tol] : [])]);
   Store.col('sites', m => {
     const old = A.sites.get(A.sid),
       now = m.get(A.sid);
@@ -35,7 +38,7 @@ const start = async st => {
     if (first) {
       first = false;
       if (own1) openSite(m.has(want) ? want : firstSite(), st);
-      else if (now && A.site && key(now) !== key(null)) reopen(A.sel);
+      else if (now && A.site && key(now, true) !== key(null, true)) reopen(A.sel);
     } else if (A.site && key(old) !== key(now) && !map.tool) reopen(A.sel && A.site.by.has(A.sel) ? A.sel : null);
   });
   if (own1 && !LIVE)

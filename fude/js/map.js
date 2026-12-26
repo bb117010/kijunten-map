@@ -172,6 +172,7 @@ class MapView {
     this.al = null;
     this.tool = null;
     this.sim = null;
+    this.split = null;
     this.bp = null;
     this.lp = null;
     this.lpv = -1;
@@ -657,11 +658,13 @@ class MapView {
       inBase(this.cmp.layer, [0, cut]);
       inBase(this.base, [cut, w]);
     } else inBase(this.base);
+    if (this.hz) HZ.draw(this, c);
     for (const o of this.over) if (o.on !== false) this.drawOver(c, o);
     this.lines(c, ph, ph2, cut);
     const isPh = x => (this.cmp && x < cut ? ph2 : ph);
     if (this.show.grid) this.drawGrid(c, isPh);
     if (this.sim) Sim.draw(this, c);
+    if (this.split) Split.draw(this, c);
     if (this.show.north) this.obox.push(this.northBox());
     this.labels(c, ph, ph2, cut);
     if (this.show.north) this.drawNorth(c);
@@ -886,7 +889,7 @@ class MapView {
         own = Site.label(x0),
         oq = this.toPx(own.p),
         oF = Math.min(19, Math.max(14, 11 + S)),
-        ob = this.show.num && !this.sim?.L ? rb(oq[0], oq[1], this.tw10(G.short(x0.n), true) * oF + 4, oF * 1.15, 0) : null,
+        ob = this.show.num && !this.sim?.L && !this.split ? rb(oq[0], oq[1], this.tw10(G.short(x0.n), true) * oF + 4, oF * 1.15, 0) : null,
         onNo = r => ob && r[0] < ob[2] && r[2] > ob[0] && r[1] < ob[3] && r[3] > ob[1],
         spots = this.show.num
           ? s.adj
@@ -966,7 +969,7 @@ class MapView {
     L.sort((a, b) => rank(a) - rank(b) || b.area - a.area);
     if (this.show.num)
       for (const l of L) {
-        if (this.sim?.L && l.i === s.target) continue; // 試算の割り方を重ねているときは、申請地の番号は出さない
+        if ((this.sim?.L || this.split?.L.length) && l.i === s.target) continue; // 試算の割り方を重ねているときは、申請地の番号は出さない
         const r = rank(l),
           big = r <= 1,
           t = G.short(l.n),
@@ -1103,7 +1106,7 @@ class MapView {
       }
     // 選んだ筆の辺長と点
     const x = s.by.get(this.sel || s.target);
-    if (x && S > 2.2) {
+    if (x && S > 2.2 && !(this.split?.L.length && x.i === s.target)) {
       const N = x.ring.length,
         col = f => (f ? '#fff' : P.ink);
       x.ring.forEach((p, i) => {

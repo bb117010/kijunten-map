@@ -1532,17 +1532,21 @@ const healArea = async s => {
   const O = PANEL.out;
   PANEL.out = s => {
     const L = O(s);
-    L.splice(
-      L.length - 1,
-      0,
-      h('h3', {}, '電波のない所で使う'),
-      h(
-        'p',
-        { class: 'note' },
-        'この現場のまわり130mの地図・写真・昔の写真を、端末に入れておく（国土地理院の分。OSMは、まとめて取っておくのが禁止なので入らない）。'
-      ),
-      h('div', { class: 'row' }, h('button', { class: 'btn', disabled: !s.geo, onclick: e => saveArea(e.currentTarget) }, '端末に入れておく'))
-    );
+    L.at(-1)
+      .querySelector('#fd-src')
+      .before(
+        fold(
+          'off',
+          '電波のない所で使う',
+          '地図と写真を端末に入れておく',
+          h(
+            'p',
+            { class: 'note' },
+            'この現場のまわり130mの地図・写真・昔の写真を、端末に入れておく（国土地理院の分。OSMは、まとめて取っておくのが禁止なので入らない）。'
+          ),
+          h('div', { class: 'row' }, h('button', { class: 'btn', disabled: !s.geo, onclick: e => saveArea(e.currentTarget) }, '端末に入れておく'))
+        )
+      );
     return L;
   };
 }
@@ -1602,7 +1606,12 @@ const welcome = () => {
         '法務省の登記所備付地図データから、申請地・隣接・まわりの筆を取り出して、今の地図と航空写真に重ねる。SIMA・PDF・Excelもその場で作れる。'
       ),
       h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => newSite() }, ic('plus'), '地図XMLから始める'), siteBtn()),
-      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: pasteSites }, ic('copy'), 'コピーした現場を貼りつける')),
+      h(
+        'div',
+        { class: 'row' },
+        h('button', { class: 'btn', onclick: () => vaultDlg() }, ic('key'), '合言葉で開く'),
+        h('button', { class: 'btn', onclick: pasteSites }, ic('copy'), 'コピーした現場を貼りつける')
+      ),
       h(
         'div',
         { class: 'row' },

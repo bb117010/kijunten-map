@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- つないでいい相手だけを決めておく。ここにない所へは、入れたデータを送れない -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https://cyberjapandata.gsi.go.jp https://tile.openstreetmap.org; connect-src 'self' data: blob: https://cyberjapandata.gsi.go.jp https://msearch.gsi.go.jp; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https://cyberjapandata.gsi.go.jp https://tile.openstreetmap.org https://disaportaldata.gsi.go.jp; connect-src 'self' data: blob: https://cyberjapandata.gsi.go.jp https://msearch.gsi.go.jp; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <title>筆マップ</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
@@ -38,6 +38,11 @@
 <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5M12.500 12v6M9.500 15h6"/></symbol>
 <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.500h6l2 2.500h10v10.500H3z"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15.500" r="4.500"/><path d="M11.300 12.300 20 3.600M16.500 7.100l3 3M13.600 10l2 2"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.100 4.100 0 0 0 5.800 0l3-3a4.100 4.100 0 0 0-5.800-5.800l-1.300 1.300M14 10a4.100 4.100 0 0 0-5.800 0l-3 3a4.100 4.100 0 0 0 5.800 5.800l1.300-1.300"/></symbol>
+<symbol id="i-cam" viewBox="0 0 24 24"><path d="M3.500 8h4L9.300 5h5.400l1.800 3h4v11.500h-17z"/><circle cx="12" cy="13.500" r="3.600"/></symbol>
+<symbol id="i-stake" viewBox="0 0 24 24"><path d="M8.500 3.500h7v5h-7zM12 8.500v4M12 12.500 6.500 21M12 12.500 17.500 21M12 12.500V21M15.500 6h3"/></symbol>
+<symbol id="i-cut" viewBox="0 0 24 24"><path d="M4.500 6.500 18 4l2 13.500L6 20z"/><path d="m11.300 5.300.4 2.700M12.100 10.700l.4 2.700M12.900 16l.4 2.600"/></symbol>
 <symbol id="i-dots" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.200"/></symbol>
 <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.300 9.300a2.800 2.800 0 1 1 4 2.600c-.9.4-1.300 1-1.300 2.100M12 17h.01"/></symbol>
 <symbol id="i-sim" viewBox="0 0 24 24"><path d="M3.500 11.500 12 4l8.500 7.500M6 9.500V20h12V9.500M9.500 12l2.500 3 2.500-3M12 15v3M9.800 15.800h4.400"/></symbol>
@@ -80,6 +85,7 @@
     <button role="tab" id="t-over" data-t="over" aria-controls="p-over"><svg><use href="#i-over"/></svg>重ねる</button>
     <button role="tab" id="t-out" data-t="out" aria-controls="p-out"><svg><use href="#i-out"/></svg>出力</button>
     <button role="tab" id="t-sim" data-t="sim" aria-controls="p-sim" hidden><svg><use href="#i-sim"/></svg>試算</button>
+    <button role="tab" id="t-split" data-t="split" aria-controls="p-split" hidden><svg><use href="#i-cut"/></svg>分筆</button>
   </nav>
   <div id="body">
     <section id="p-lot" role="tabpanel" aria-labelledby="t-lot"></section>
@@ -88,6 +94,7 @@
     <section id="p-over" role="tabpanel" aria-labelledby="t-over" hidden></section>
     <section id="p-out" role="tabpanel" aria-labelledby="t-out" hidden></section>
     <section id="p-sim" role="tabpanel" aria-labelledby="t-sim" hidden></section>
+    <section id="p-split" role="tabpanel" aria-labelledby="t-split" hidden></section>
   </div>
 </aside>
 
@@ -107,19 +114,27 @@
 <script src="js/map.js"></script>
 <script src="js/pdf.js"></script>
 <script src="js/store.js"></script>
+<script src="js/vault.js"></script>
 <script src="js/app.js"></script>
 <script src="js/tools.js"></script>
 <script src="js/roads.js"></script>
 <script src="js/list.js"></script>
+<script src="js/jpn.js"></script>
+<script src="js/gmap.js"></script>
 <script src="js/cards.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/fill.js"></script>
 <script src="js/bulk.js"></script>
 <script src="js/letters.js"></script>
+<script src="js/photo.js"></script>
+<script src="js/link.js"></script>
+<script src="js/stake.js"></script>
+<script src="js/split.js"></script>
 <script src="js/sample.js"></script>
 <script src="js/help.js"></script>
 <script src="js/fit.js"></script>
 <script src="js/live.js"></script>
+<script src="js/hazard.js"></script>
 <script src="js/boot.js"></script>
 </body>
 </html>

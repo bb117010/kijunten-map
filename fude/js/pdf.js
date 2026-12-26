@@ -1908,7 +1908,7 @@ const Pdf = { fig: { north: 'duo', grid: null, bg: 'gsi' } }; // fig＝図面の
   };
   Pdf.make = async (jobs, pages, { set, ortho, prog } = {}) => {
     const miss = [],
-      total = jobs.length * pages.length;
+      total = jobs.reduce((n, j) => n + pages.filter(p => Pdf.can(j.s, p)).length, 0);
     let k = 0;
     const r = await Pdf.doc(
       jobs.length > 1 ? '面積付き隣接図' : jobs[0].s.title + ' 隣接図',
@@ -1919,9 +1919,9 @@ const Pdf = { fig: { north: 'duo', grid: null, bg: 'gsi' } }; // fig＝図面の
         }
         for (const j of jobs)
           for (const p of pages) {
+            if (!Pdf.can(j.s, p)) continue;
             prog?.(`${++k} / ${total} ページ目を作成中`);
             await new Promise(r => setTimeout(r));
-            if (!Pdf.can(j.s, p)) continue;
             const m = await Pdf.PAGES[p][1](pp, j.s, { data: j.data, over: j.over, set, ortho: (id, V, px) => ortho(j.s, id, V, px) });
             if (m?.length) miss.push(...m);
           }
@@ -1959,7 +1959,9 @@ const Pdf = { fig: { north: 'duo', grid: null, bg: 'gsi' } }; // fig＝図面の
     SRC,
     POS,
     hasMap,
-    script
+    script,
+    zoomfig,
+    csT
   };
   Pdf.preview = async (ctxOf, j, page, { set, ortho } = {}) => {
     await script('lib/qrcode.js');

@@ -1380,11 +1380,11 @@ const run = async (b, fn) => {
   }
 };
 /* ================= 現場ファイル（ほかの端末や、GitHubに置いた版に移す） ================= */
-const SET = ['target', 'adj', 'near', 'T', 'geo', 'zone', 'c', 'rough', 'year', 'name', 'tol', 'roads', 'rmap', 'pn', 'sim', 'sh'],
-  allIds = siteIds;
+const SET = ['target', 'adj', 'near', 'T', 'geo', 'zone', 'c', 'rough', 'year', 'name', 'tol', 'roads', 'rmap', 'pn', 'sim', 'sh', 'split'],
+  allIds = () => siteIds().filter(i => !isView(i));
 /** もうある現場に上書きするとき、ファイルに入っていなければ、この端末で決めたものを残す */
-const KEEP = ['year', 'name', 'tol', 'roads', 'rmap', 'pn', 'sim', 'sh'];
-const exportSites = async ids => {
+const KEEP = ['year', 'name', 'tol', 'roads', 'rmap', 'pn', 'sim', 'sh', 'split'];
+const exportSites = async (ids, bare) => {
   const sites = [];
   for (const i of ids) {
     const { img, id, ...geom } = await rawSite(i),
@@ -1404,15 +1404,18 @@ const exportSites = async ids => {
       set: Object.fromEntries(SET.filter(k => o[k] !== undefined && o[k] !== null).map(k => [k, o[k]])),
       geom,
       lots: Object.fromEntries(lots),
-      over
+      over,
+      ...(!bare && Photo.has(i) ? { photos: await Photo.out(i) } : {})
     });
   }
   return JSON.stringify({ app: 'fudemap', v: 1, at: new Date().toISOString(), sites });
 };
-const importSites = async files => {
+/** keep: もうこの端末にある現場には上書きしない（合言葉で開くとき） */
+const importSites = async (files, keep0) => {
   toast('現場ファイルを読み込み中…', 60000);
   let n = 0,
-    up = 0;
+    up = 0,
+    old = 0;
   const done = [];
   const okId = k => /^[A-Za-z0-9_\-.~:@+]{1,80}$/.test(k);
   try {
@@ -1440,6 +1443,10 @@ const importSites = async files => {
       for (const b of L) {
         try {
           const q = JSON.parse(new TextDecoder().decode(b));
+          if (Vault.is(q)) {
+            $('#toast').classList.remove('on');
+            return vaultDlg(q);
+          }
           if (q?.app === 'fudemap' && Array.isArray(q.sites)) {
             j = q;
             break;
@@ -1453,6 +1460,11 @@ const importSites = async files => {
         if (!q?.geom || !Array.isArray(q.geom.lots) || !q.geom.target) continue;
         const id = okId(q.id || '') && !BUILT.some(b => b[0] === q.id) ? q.id : 'u' + Date.now().toString(36) + n,
           g = { ...q.geom };
+        if (keep0 && A.sites.get(id)?.geom) {
+          old++;
+          done.push(id);
+          continue;
+        }
         let z = Store.zip(g);
         if (Store.mode === 'db' && z.length > 235000) {
           delete g.base;
@@ -1478,16 +1490,22 @@ const importSites = async files => {
           for (let p = 0; p < m; p++) await Store.save(`sites/${id}/over/${o.k}/part/p${p}`, { d: o.z.slice(p * N, (p + 1) * N) }, true);
           await Store.save(`sites/${id}/over/${o.k}`, { ...o.m, n: m }, true);
         }
+        if (q.photos?.length) await Photo.in(id, q.photos);
         n++;
         done.push(id);
       }
     }
-    if (!n) throw new Error('現場が入っていない');
-    bakMark(done);
+    if (!n && !old) throw new Error('現場が入っていない');
+    if (!old) bakMark(done);
     if ($('#dlg').open) $('#dlg').close();
     siteTabs();
     await openSite(done[0]);
-    toast(`${n}か所の現場を読み込んだ${up ? `（うち${up}か所は上書き）` : ''}`);
+    toast(
+      old && !n
+        ? `${old}か所とも、この端末にあるものを開いた`
+        : `${n}か所の現場を読み込んだ${up ? `（うち${up}か所は上書き）` : old ? `（${old}か所は、この端末にあるものをそのまま）` : ''}`,
+      old ? 5000 : 3200
+    );
   } catch (e) {
     console.warn(e);
     toast('読み込めなかった');
@@ -1499,7 +1517,7 @@ const PASTE = 'fudemap1:',
   PUB = 'https://bb117010.github.io/kijunten-map/fude/';
 /** 文字にした現場。道路・建物の線は、公開版が国土地理院から読み込むので、のせない */
 const copyText = async ids => {
-  const j = JSON.parse(await exportSites(ids));
+  const j = JSON.parse(await exportSites(ids, true));
   for (const q of j.sites) delete q.geom.base;
   return PASTE + Store.zip(j);
 };
@@ -1549,8 +1567,39 @@ const copyDlg = () => {
         if (me === n) st.textContent = '用意できなかった：' + e.message;
       }
     };
+  const pass = h('div', { class: 'pass', hidden: true });
+  if (!LIVE)
+    fetch('data/pass.json')
+      .then(r => (r.ok ? r.json() : null))
+      .then(j => {
+        if (!j?.p) return;
+        pass.hidden = false;
+        pass.replaceChildren(
+          h('b', {}, `はじめの${j.n}か所は、合言葉だけで開ける`),
+          h('p', { class: 'pw', lang: 'ja' }, j.p),
+          h(
+            'div',
+            { class: 'row' },
+            h('button', { class: 'btn sm go', onclick: () => copy(j.p, '合言葉をコピーした') }, ic('copy'), '合言葉をコピー'),
+            lk(PUB, '公開サイトを開く', 'btn sm')
+          ),
+          h(
+            'p',
+            { class: 'note' },
+            '公開サイトのはじめの画面か、「現場を足す」の「合言葉で開く」に入れる。どの端末でも同じ。見せていい人にだけ伝える。'
+          )
+        );
+      })
+      .catch(() => {});
   dlg(LIVE ? 'コピーで移す' : '公開サイトへ移す', [
-    h('p', {}, `現場を、書き込んだ内容ごと${LIVE ? 'ほかの端末の筆マップ' : '公開サイト'}に入れる。ファイルは使わない。`),
+    pass,
+    h(
+      'p',
+      {},
+      LIVE
+        ? '現場を、書き込んだ内容ごとほかの端末の筆マップに入れる。ファイルは使わない。'
+        : '自分で足した現場や、書き込んだ内容もいっしょに移すときは、こちら。'
+    ),
     pick,
     h(
       'ol',
@@ -1567,7 +1616,11 @@ const copyDlg = () => {
           'ホーム画面のアイコンから開いたときと、ブラウザやほかのアプリの中で開いたときでは、保存先が別になる。'
         )
       : null,
-    h('p', { class: 'note' }, 'コピーした中身には、地番や、書き込んだ所有者の名前も入っている。メッセージなど、ほかの所には貼らないように。')
+    h(
+      'p',
+      { class: 'note' },
+      'コピーした中身には、地番や、書き込んだ所有者の名前も入っている。メッセージなど、ほかの所には貼らないように。写真は入らないので、移すときは「現場ファイル」で。'
+    )
   ]);
   const ok = () => {
     st.textContent = 'コピーした。つぎは、移す先で貼りつける';
@@ -1654,6 +1707,8 @@ const pasteSites = async () => {
 };
 const DO = {
   copy: async () => copyDlg(),
+  link: async () => linkDlg(),
+  lock: async () => lockDlg(A.all ? allIds() : [A.sid]),
   file: b =>
     run(b, async () => {
       const ids = A.all ? allIds() : [A.sid];
@@ -1662,7 +1717,11 @@ const DO = {
   pdf: b =>
     run(b, async say => {
       const j = await pack(),
-        r = await Pdf.make(j, [...A.pages], { set: setOf(), ortho, prog: say });
+        r = await Pdf.make(
+          j,
+          Object.keys(Pdf.PAGES).filter(k => A.pages.has(k)),
+          { set: setOf(), ortho, prog: say }
+        );
       const ok = await saveFile(`面積付き隣接図_${base(j)}.pdf`, r.bytes),
         n = [
           r.bad.length ? `PDFの字体にない字は〓にした：${r.bad.join('、')}` : '',
@@ -1861,12 +1920,52 @@ const figBox = s => {
           : null
   );
 };
+/** たたんでおける区切り。開いたかどうかは、この端末がおぼえておく */
+const fold = (key, title, sub, ...kids) => {
+  const F = Store.pref('fold') || {},
+    d = h(
+      'details',
+      { class: 'fold', id: 'fd-' + key, open: !!(F.all || F[key]) },
+      h('summary', {}, h('b', {}, title), sub ? h('small', {}, sub) : null),
+      h('div', { class: 'fb' }, kids)
+    );
+  d.addEventListener('toggle', () => {
+    const q = Store.pref('fold') || {};
+    if (!q.all && !!q[key] !== d.open) Store.pref('fold', { ...q, [key]: d.open });
+  });
+  return d;
+};
 PANEL.out = s => {
   const line = (n, t, k, lab) =>
       h('div', {}, h('b', {}, n), h('button', { class: 'btn sm', onclick: e => DO[k](e.currentTarget) }, lab || '保存'), h('p', {}, t)),
     ks = Object.keys(Pdf.PAGES).filter(k => Pdf.can(s, k)),
-    far = Site.simaFiles(s);
+    far = Site.simaFiles(s),
+    off = Store.mode === 'wait';
   setTimeout(() => previews(s));
+  const go = h('button', { id: 'pdfGo', class: 'btn go', onclick: e => DO.pdf(e.currentTarget) }),
+    cnt = () => {
+      const n = ks.filter(k => A.pages.has(k)).length;
+      go.disabled = !A.pages.size;
+      go.replaceChildren(ic('file'), `PDFを作る（${n}ページ）`);
+    };
+  cnt();
+  const name = (id, k, n) =>
+    h(
+      'label',
+      { class: 'f' },
+      n,
+      h('input', {
+        id,
+        autocomplete: 'off',
+        value: A.set[k] || '',
+        disabled: off,
+        onchange: e => {
+          A.set[k] = e.target.value;
+          Store.save('app/settings', { [k]: e.target.value });
+          previews(s);
+        }
+      })
+    );
   return [
     s.rough
       ? h(
@@ -1876,10 +1975,26 @@ PANEL.out = s => {
           '地図・写真との重なりと、Googleアース・DXFの位置は当てにならない。「重ねる」の「筆の位置」で合わせてから出して。'
         )
       : null,
-    h('h3', {}, 'PDF（A3・同じ縮尺で印刷できる）'),
     h(
       'div',
-      { class: 'pages' },
+      { class: 'gos' },
+      go,
+      h(
+        'label',
+        { class: 'chk' },
+        h('input', {
+          type: 'checkbox',
+          checked: A.all,
+          onchange: e => {
+            A.all = e.target.checked;
+          }
+        }),
+        h('span', {}, '全部の現場をまとめて出す')
+      )
+    ),
+    h(
+      'div',
+      { class: 'pages', role: 'group', 'aria-label': 'PDFに入れるページ（A3・同じ縮尺で印刷できる）' },
       ks.map(k =>
         h(
           'div',
@@ -1893,7 +2008,7 @@ PANEL.out = s => {
               checked: A.pages.has(k),
               onchange: e => {
                 e.target.checked ? A.pages.add(k) : A.pages.delete(k);
-                $('#pdfGo').disabled = !A.pages.size;
+                cnt();
               }
             }),
             Pdf.PAGES[k][0]
@@ -1901,78 +2016,9 @@ PANEL.out = s => {
         )
       )
     ),
-    figBox(s),
-    h(
-      'div',
-      { class: 'grid2' },
-      h(
-        'label',
-        { class: 'f' },
-        '事務所名',
-        h('input', {
-          id: 's-off',
-          autocomplete: 'off',
-          value: A.set.office || '',
-          disabled: Store.mode === 'wait',
-          onchange: e => {
-            A.set.office = e.target.value;
-            Store.save('app/settings', { office: e.target.value });
-            previews(s);
-          }
-        })
-      ),
-      h(
-        'label',
-        { class: 'f' },
-        '作成者',
-        h('input', {
-          id: 's-aut',
-          autocomplete: 'off',
-          value: A.set.author || '',
-          disabled: Store.mode === 'wait',
-          onchange: e => {
-            A.set.author = e.target.value;
-            Store.save('app/settings', { author: e.target.value });
-            previews(s);
-          }
-        })
-      )
-    ),
-    h(
-      'div',
-      { class: 'row', style: 'gap:2px 20px' },
-      h(
-        'label',
-        { class: 'chk' },
-        h('input', {
-          type: 'checkbox',
-          checked: A.date,
-          onchange: e => {
-            A.date = e.target.checked;
-            previews(s);
-          }
-        }),
-        '今日の日付を入れる'
-      ),
-      h(
-        'label',
-        { class: 'chk' },
-        h('input', {
-          type: 'checkbox',
-          checked: A.all,
-          onchange: e => {
-            A.all = e.target.checked;
-          }
-        }),
-        '全部の現場をまとめて出す'
-      )
-    ),
-    h('button', { id: 'pdfGo', class: 'btn go', disabled: !A.pages.size, onclick: e => DO.pdf(e.currentTarget) }, 'PDFを作る'),
-    h('h3', {}, 'ほかの形で出す'),
     h(
       'div',
       { class: 'outs' },
-      line('Excel', '筆一覧・求積表・座標。地目や所有者を書き込んで使える', 'xlsx'),
       line(
         'SIMA',
         'いつもの形式（zip）。' +
@@ -1986,48 +2032,104 @@ PANEL.out = s => {
             : '元の座標のまま'),
         'sima'
       ),
-      line(
-        'Googleアース',
-        s.geo ? 'KML（zip）。Googleアースに読み込むと、筆がそのまま重なる' : 'まだ場所が決まっていないので出せない。「重ねる」で場所を決めると出せる',
-        'kml'
-      ),
-      line(
-        'DXF',
-        s.geo
-          ? `CAD用（zip）。公共座標${s.zone}系・メートル${s.rough ? '・位置合わせ前' : s.fit !== 'exact' ? '・位置は推定' : ''}`
-          : 'CAD用（zip）。元の任意座標・メートル',
-        'dxf'
-      ),
-      line('座標のCSV', '全部の筆の点名とXY' + (s.geo ? '、緯度経度' : ''), 'csv'),
-      line(
-        '現場ファイル',
-        LIVE
-          ? 'ほかの端末に移す用。書き込んだ内容と重ねた図も入る。読み込むときは「現場を足す」から'
-          : 'GitHubに置いた版や、ほかの端末に移す用。書き込んだ内容と重ねた図も入る',
-        'file'
-      ),
-      line(
-        LIVE ? 'コピーで移す' : '公開サイトへ移す',
-        LIVE
-          ? 'ファイルを使わずに、コピーと貼りつけで、ほかの端末やブラウザの筆マップに移す'
-          : 'ファイルを使わずに、コピーと貼りつけで、公開版の筆マップに移す',
-        'copy',
-        'ひらく'
-      ),
-      line('今の地図の画像', '左に見えている地図をそのままPNGに'.replace('左に', phone.matches ? '上に' : '右に'), 'png')
+      line('Excel', '筆一覧・求積表・座標。地目や所有者を書き込んで使える', 'xlsx')
     ),
-    h('p', { class: 'note' }, '面積・辺長は、図上測量の座標から計算した値。登記簿の地積や実測値ではない。'),
-    A.sid === 'sample' ? null : srcLinks(s),
-    h('h3', {}, 'おまけ'),
-    simChk(),
-    !BUILT.some(b => b[0] === A.sid)
-      ? h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => delSite() }, ic('trash'), 'この現場を消す'))
-      : null
+    h(
+      'div',
+      { class: 'folds' },
+      fold('fig', '図面の見た目', '方位・トンボ・地図の下地', figBox(s)),
+      fold(
+        'name',
+        '図面に入れる名前',
+        '事務所名・作成者・日付',
+        h('div', { class: 'grid2' }, name('s-off', 'office', '事務所名'), name('s-aut', 'author', '作成者')),
+        h(
+          'label',
+          { class: 'chk' },
+          h('input', {
+            type: 'checkbox',
+            checked: A.date,
+            onchange: e => {
+              A.date = e.target.checked;
+              previews(s);
+            }
+          }),
+          '今日の日付を入れる'
+        )
+      ),
+      fold(
+        'more',
+        'ほかの形で出す',
+        'Googleアース・DXF・CSV・画像',
+        h(
+          'div',
+          { class: 'outs' },
+          line(
+            'Googleアース',
+            s.geo
+              ? 'KML（zip）。Googleアースに読み込むと、筆がそのまま重なる'
+              : 'まだ場所が決まっていないので出せない。「重ねる」で場所を決めると出せる',
+            'kml'
+          ),
+          line(
+            'DXF',
+            s.geo
+              ? `CAD用（zip）。公共座標${s.zone}系・メートル${s.rough ? '・位置合わせ前' : s.fit !== 'exact' ? '・位置は推定' : ''}`
+              : 'CAD用（zip）。元の任意座標・メートル',
+            'dxf'
+          ),
+          line('座標のCSV', '全部の筆の点名とXY' + (s.geo ? '、緯度経度' : ''), 'csv'),
+          line('今の地図の画像', '左に見えている地図をそのままPNGに'.replace('左に', phone.matches ? '上に' : '右に'), 'png')
+        )
+      ),
+      fold(
+        'move',
+        LIVE ? 'ほかの端末に移す・控え' : '公開サイトへ移す・控え',
+        'コピー・現場ファイル・リンク・QR',
+        h(
+          'div',
+          { class: 'outs' },
+          line(
+            LIVE ? 'コピーで移す' : '公開サイトへ移す',
+            LIVE
+              ? 'ファイルを使わずに、コピーと貼りつけで、ほかの端末やブラウザの筆マップに移す'
+              : 'ファイルを使わずに、合言葉か、コピーと貼りつけで、公開版の筆マップに移す',
+            'copy',
+            'ひらく'
+          ),
+          line(
+            '現場ファイル',
+            LIVE
+              ? 'ほかの端末に移す用。書き込んだ内容・重ねた図・写真も入る。読み込むときは「現場を足す」から'
+              : 'GitHubに置いた版や、ほかの端末に移す用。書き込んだ内容・重ねた図・写真も入る',
+            'file'
+          ),
+          line('合言葉つきファイル', '現場ファイルに暗号をかける。メールやLINEで送っても、合言葉がないと開けない', 'lock', '作る'),
+          line('見るだけリンク・QR', 'この土地の形・面積・場所だけを、LINEなどで見せる。所有者やメモは入らない', 'link', '作る')
+        )
+      ),
+      fold(
+        'src',
+        'もとのデータ・注意',
+        '',
+        h('p', { class: 'note' }, '面積・辺長は、図上測量の座標から計算した値。登記簿の地積や実測値ではない。'),
+        A.sid === 'sample' ? null : srcLinks(s)
+      ),
+      fold(
+        'etc',
+        'おまけ' + (BUILT.some(b => b[0] === A.sid) ? '' : '・現場を消す'),
+        '',
+        simChk(),
+        !BUILT.some(b => b[0] === A.sid)
+          ? h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => delSite() }, ic('trash'), 'この現場を消す'))
+          : null
+      )
+    )
   ];
 };
 const delSite = (id = A.sid) =>
   dlg('この現場を消す？', [
-    h('p', {}, `「${nameOf(id)}」と、書き込んだ地目・所有者・立会の記録が消える。元には戻せない。`),
+    h('p', {}, `「${nameOf(id)}」と、書き込んだ地目・所有者・立会の記録${Photo.has(id) ? '・写真' : ''}が消える。元には戻せない。`),
     h(
       'div',
       { class: 'row' },
@@ -2068,6 +2170,7 @@ const dropSite = async id => {
     await del(`sites/${id}/over/${k}`);
     if (m.kind === 'img') Store.kv.del(`img/${id}/${k}`).catch(() => {});
   }
+  await Photo.drop(id).catch(() => {});
   A.sites.delete(id);
   fresh.delete(id);
   cache.delete(id);
@@ -2242,7 +2345,12 @@ const newSite = async files => {
       '市区町村まるごとのzipでも、番号ごとのzipでも、開かずにそのままでOK。いくつかまとめてでもいい。書き出した「現場ファイル」もここから',
       load
     ),
-    h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: pasteSites }, ic('copy'), 'コピーした現場を貼りつける')),
+    h(
+      'div',
+      { class: 'row' },
+      h('button', { class: 'btn sm', onclick: pasteSites }, ic('copy'), 'コピーした現場を貼りつける'),
+      LIVE ? h('button', { class: 'btn sm', onclick: () => vaultDlg() }, ic('key'), '合言葉で開く') : null
+    ),
     pr,
     st,
     found,
